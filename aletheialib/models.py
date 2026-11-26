@@ -632,25 +632,30 @@ class NN:
         return starts
         # }}}
 
+    def _array_patches(self, image):
+        # {{{
+        """ Patches of self.shape covering the whole image (zero padded) """
+        if len(image.shape) != 3:
+            raise ValueError("expected an image with channels")
+
+        row_starts = self._patch_starts(image.shape[0], self.shape[0])
+        col_starts = self._patch_starts(image.shape[1], self.shape[1])
+        channel_count = min(image.shape[2], self.shape[2])
+
+        for row in row_starts:
+            for col in col_starts:
+                patch = np.zeros(self.shape, dtype=image.dtype)
+                height = min(self.shape[0], image.shape[0]-row)
+                width = min(self.shape[1], image.shape[1]-col)
+                patch[:height, :width, :channel_count] = \
+                    image[row:row+height, col:col+width, :channel_count]
+                yield patch
+        # }}}
+
     def _image_patches(self, path):
         # {{{
         try:
-            image = imread(path)
-            if len(image.shape) != 3:
-                raise ValueError("expected an image with channels")
-
-            row_starts = self._patch_starts(image.shape[0], self.shape[0])
-            col_starts = self._patch_starts(image.shape[1], self.shape[1])
-            channel_count = min(image.shape[2], self.shape[2])
-
-            for row in row_starts:
-                for col in col_starts:
-                    patch = np.zeros(self.shape, dtype=image.dtype)
-                    height = min(self.shape[0], image.shape[0]-row)
-                    width = min(self.shape[1], image.shape[1]-col)
-                    patch[:height, :width, :channel_count] = \
-                        image[row:row+height, col:col+width, :channel_count]
-                    yield patch
+            yield from self._array_patches(imread(path))
 
         except Exception as e:
             print(str(e))
@@ -972,6 +977,52 @@ def load_model(nn, model_name):
     return nn
 
 
+DCI_MIN_VARIANTS = 32
+
+def _dci_transforms():
+    # {{{
+    """ (flip, rot, roll) combinations used by DCI-SI, identity first """
+    return [(flip, rot, roll)
+            for flip in [0, 1]
+            for rot in [0, 1, 2, 3]
+            for roll in [0, 128, 256, 384]]
+    # }}}
+
+def _dci_transform(I, flip, rot, roll):
+    # {{{
+    if flip:
+        I = np.flip(I, axis=1)
+    if rot:
+        I = np.rot90(I, rot)
+    if roll:
+        I = np.roll(I, roll, axis=1)
+    return I
+    # }}}
+
+def _dci_variant_plan(n_patches):
+    # {{{
+    """ List of (patch index, transform) pairs analyzed by DCI-SI.
+
+    Every patch is used at least once. If there are fewer than
+    DCI_MIN_VARIANTS patches, the remaining variants are obtained by
+    cycling over the patches with the next transformation.
+    Same plan as StegoScan (buildDciVariantPlan).
+    """
+    if n_patches >= DCI_MIN_VARIANTS:
+        return [(p, (0, 0, 0)) for p in range(n_patches)]
+
+    transforms = _dci_transforms()
+    plan = []
+    t = 0
+    while len(plan) < DCI_MIN_VARIANTS:
+        for p in range(n_patches):
+            if len(plan) >= DCI_MIN_VARIANTS:
+                break
+            plan.append((p, transforms[t]))
+        t += 1
+    return plan
+    # }}}
+
 def dci_si_method(image_path, method, modelA=None, modelB=None):
     # {{{
     import shutil
@@ -1024,47 +1075,32 @@ def dci_si_method(image_path, method, modelA=None, modelB=None):
     B = imread(B_files[0])
     if A.ndim != 3 or B.ndim != 3:
         raise ValueError("expected a color image: " + image_path)
-    # This function must support images with variable size
-    # Note that with big images we are only analyzing a small part
-    d0 = min(A.shape[0], A_nn.shape[0])
-    d1 = min(A.shape[1], A_nn.shape[1])
-    d2 = min(A.shape[2], A_nn.shape[2])
-    Ai = np.zeros(A_nn.shape)
-    Bi = np.zeros(A_nn.shape)
-    Ai[:d0, :d1, :d2] = A[:d0, :d1, :d2]
-    Bi[:d0, :d1, :d2] = B[:d0, :d1, :d2]
+    if A.shape[:2] != B.shape[:2]:
+        raise ValueError(f"cover and simulated stego sizes differ: {A.shape} != {B.shape}")
+
+    # The whole image is analyzed: it is split into patches covering it
+    # completely, and each (patch, transformation) pair is a DCI variant
+    A_patches = list(A_nn._array_patches(A))
+    B_patches = list(A_nn._array_patches(B))
+    plan = _dci_variant_plan(len(A_patches))
 
     aa = []
     ab = []
     bb = []
     ba = []
-    for flip in [0, 1]:
-        for rot in [0, 1, 2, 3]:
-            for roll in [0, 128, 256, 384]:
+    batch = 16
+    for start in range(0, len(plan), batch):
+        At, Bt = [], []
+        for patch_idx, transform in plan[start:start+batch]:
+            At.append(_dci_transform(A_patches[patch_idx], *transform))
+            Bt.append(_dci_transform(B_patches[patch_idx], *transform))
+        Ax = np.array(At).astype('float32')/255
+        Bx = np.array(Bt).astype('float32')/255
 
-                # Each transformation is applied to the original images
-                At, Bt = Ai, Bi
-                if flip:
-                    At = np.flip(At, axis=1)
-                    Bt = np.flip(Bt, axis=1)
-                if rot:
-                    At = np.rot90(At, rot)
-                    Bt = np.rot90(Bt, rot)
-                if roll:
-                    At = np.roll(At, roll, axis=1)
-                    Bt = np.roll(Bt, roll, axis=1)
-
-                Ax = np.array([At]).astype('float32')/255
-                Bx = np.array([Bt]).astype('float32')/255
-
-                p_aa = A_nn.model.predict(Ax, verbose=0)[0,1]
-                p_ab = A_nn.model.predict(Bx, verbose=0)[0,1]
-                p_bb = B_nn.model.predict(Bx, verbose=0)[0,1]
-                p_ba = B_nn.model.predict(Ax, verbose=0)[0,1]
-                aa.append(p_aa)
-                ab.append(p_ab)
-                bb.append(p_bb)
-                ba.append(p_ba)
+        aa.extend(A_nn.model.predict(Ax, verbose=0)[:, -1])
+        ab.extend(A_nn.model.predict(Bx, verbose=0)[:, -1])
+        bb.extend(B_nn.model.predict(Bx, verbose=0)[:, -1])
+        ba.extend(B_nn.model.predict(Ax, verbose=0)[:, -1])
 
     aa_mean = np.mean(aa)
     aa = np.array(np.round(aa)).astype('uint8')
