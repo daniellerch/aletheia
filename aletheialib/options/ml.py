@@ -37,13 +37,14 @@ doc="\n" \
 def split_sets():
 
     if len(sys.argv)<8:
-        print(sys.argv[0], "split-sets <cover-dir> <stego-dir> <output-dir> <#valid> <#test> <seed>\n")
+        print(sys.argv[0], "split-sets <cover-dir> <stego-dir> <output-dir> <#valid> <#test> <seed> [copy|hardlink|symlink]\n")
         print("  - cover-dir:    Directory containing cover images")
         print("  - stego-dir:    Directory containing stego images")
         print("  - output-dir:   Output directory. Three sets will be created")
         print("  - #valid:       Number of images for the validation set")
         print("  - #test:        Number of images for the testing set")
         print("  - seed:         Seed for reproducible results")
+        print("  - mode:         File placement mode (default='copy')")
         print("")
         sys.exit(0)
 
@@ -53,6 +54,23 @@ def split_sets():
     n_valid=int(sys.argv[5])
     n_test=int(sys.argv[6])
     seed=int(sys.argv[7])
+    mode = "copy" if len(sys.argv)<9 else sys.argv[8]
+    if mode not in ("copy", "hardlink", "symlink"):
+        print("ERROR: mode must be copy, hardlink, or symlink")
+        sys.exit(1)
+
+    def place_file(source, destination_dir):
+        destination = os.path.join(destination_dir, os.path.basename(source))
+        if os.path.lexists(destination):
+            if os.path.samefile(source, destination):
+                return
+            raise FileExistsError(f"Refusing to overwrite a different file: {destination}")
+        if mode == "copy":
+            shutil.copy(source, destination_dir)
+        elif mode == "hardlink":
+            os.link(source, destination)
+        else:
+            os.symlink(os.path.abspath(source), destination)
 
 
     cover_files = np.array(sorted(glob.glob(os.path.join(cover_dir, '*'))))
@@ -90,22 +108,22 @@ def split_sets():
     os.makedirs(test_S_dir, exist_ok=True)
     
     for f in cover_files[train_indices]:
-        shutil.copy(f, train_C_dir)
+        place_file(f, train_C_dir)
 
     for f in stego_files[train_indices]:
-        shutil.copy(f, train_S_dir)
+        place_file(f, train_S_dir)
 
     for f in cover_files[valid_indices]:
-        shutil.copy(f, valid_C_dir)
+        place_file(f, valid_C_dir)
 
     for f in stego_files[valid_indices]:
-        shutil.copy(f, valid_S_dir)
+        place_file(f, valid_S_dir)
 
     for f in cover_files[test_C_indices]:
-        shutil.copy(f, test_C_dir)
+        place_file(f, test_C_dir)
 
     for f in stego_files[test_S_indices]:
-        shutil.copy(f, test_S_dir)
+        place_file(f, test_S_dir)
 # }}}
 
 # {{{ split_sets_dci
