@@ -355,15 +355,25 @@ def dci():
     method = method.replace("-sim", "")
     embed_fn_saving = aletheialib.stegosim.is_embed_fn_saving(sys.argv[2])
 
+    # Embed from the filtered images (RGB copies of RGBA files, no grayscale
+    # ones), not from the original directory, so that A and B match.
+    A_dir=tempfile.mkdtemp()
+    original_path = {}
+    for f in A_files:
+        shutil.copy(f, A_dir)
+        original_path[os.path.basename(f)] = os.path.join(sys.argv[3], os.path.basename(f))
+    A_files = sorted(glob.glob(os.path.join(A_dir, '*')))
+
     B_dir=tempfile.mkdtemp()
     print("Preparind the B set ...")
-    aletheialib.stegosim.embed_message(fn_sim, sys.argv[3], "0.40", B_dir, 
+    aletheialib.stegosim.embed_message(fn_sim, A_dir, "0.40", B_dir, 
                                        embed_fn_saving=embed_fn_saving)
 
     B_nn = aletheialib.models.NN("effnetb0", inference=True)
     A_files, B_files = aletheialib.utils.pair_by_basename(A_files, B_dir)
     if len(A_files)==0:
         print("ERROR: Cannot prepare the B set\n")
+        shutil.rmtree(A_dir)
         shutil.rmtree(B_dir)
         sys.exit(1)
 
@@ -401,7 +411,7 @@ def dci():
             r = str(round(p_aa[i],3))+" (inc)"
         else:
             r = round(p_aa[i],3)
-        print(A_files[i], "\t", r)
+        print(original_path.get(os.path.basename(A_files[i]), A_files[i]), "\t", r)
 
     """
     print("#inc:", np.sum(inc==1), "#incF1:", np.sum(inc1==1), "#incF2:", np.sum(inc2==1),
@@ -411,6 +421,7 @@ def dci():
     """
     print("DCI prediction score:", round(1-float(np.sum(inc==1))/(2*len(p_aa)),3))
 
+    shutil.rmtree(A_dir)
     shutil.rmtree(B_dir)
 # }}}
 

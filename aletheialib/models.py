@@ -800,6 +800,20 @@ class NN:
                   callbacks=callbacks_list, epochs=max_epochs)
         # }}}
 
+    def _rgb_copy(self, path, rgb):
+        # {{{
+        """ Lossless RGB copy of `path` (same basename) in a temporary directory
+            removed at exit. """
+        import atexit
+        from imageio import imwrite
+        if getattr(self, "_rgb_copy_dir", None) is None:
+            self._rgb_copy_dir = tempfile.mkdtemp()
+            atexit.register(shutil.rmtree, self._rgb_copy_dir, True)
+        dst = os.path.join(self._rgb_copy_dir, os.path.basename(path))
+        imwrite(dst, rgb)
+        return dst
+        # }}}
+
     def filter_images(self, files):
         # {{{
         files_ok = []
@@ -809,6 +823,14 @@ class NN:
             except:
                 print("WARNING: cannot read, image ignored:", f)
                 continue
+
+            # Alpha is not image content for steganalysis: analyze the color
+            # channels of an RGBA image through an RGB copy (same file name,
+            # lossless), so prediction and embedding (DCI B sets) both see RGB.
+            if (len(img.shape)==3 and self.shape[2]==3 and img.shape[2]==4):
+                f = self._rgb_copy(f, img[:,:,:3])
+                print("INFO: alpha channel ignored:", os.path.basename(f))
+                img = img[:,:,:3]
 
             if len(img.shape)!=3 or img.shape[2] != self.shape[2]:
                 print("WARNING: image ignored:", f, ", expected number of channels:",
