@@ -373,13 +373,13 @@ def spa_score():
 # }}}
 
 # {{{ ws_score
-def ws_detect(f):
+def ws_detect(p):
+    f, threshold = p
 
     if not aletheialib.utils.is_valid_image(f):
         print("Please, provide a valid image:", f)
         return False
 
-    threshold=0.05
     path = aletheialib.utils.absolute_path(f)
     im=Image.open(path)
     if im.mode in ['RGB', 'RGBA', 'RGBX']:
@@ -398,9 +398,10 @@ def ws_detect(f):
 def ws_score():
 
     if len(sys.argv)<4:
-        print(sys.argv[0], "ws-score <test-cover-dir> <test-stego-dir>\n")
+        print(sys.argv[0], "ws-score <test-cover-dir> <test-stego-dir> [threshold]\n")
         print("     test-cover-dir:    Directory containing cover images")
         print("     test-stego-dir:    Directory containing stego images")
+        print("     threshold:         Threshold for detecting steganographic images (default=0.05)")
         print("")
         sys.exit(0)
 
@@ -410,6 +411,12 @@ def ws_score():
     cover_files = _lsb_files(sorted(glob.glob(os.path.join(cover_dir, '*'))))
     stego_files = _lsb_files(sorted(glob.glob(os.path.join(stego_dir, '*'))))
 
+    if len(sys.argv)==5:
+        threshold = float(sys.argv[4])
+    else:
+        threshold = 0.05
+    print("Using threshold", threshold)
+
 
     batch=1000
     n_core = cpu_count()
@@ -417,7 +424,7 @@ def ws_score():
     # Process thread pool in batches
     pred_cover = []
     for i in range(0, len(cover_files), batch):
-        params_batch = cover_files[i:i+batch]
+        params_batch = zip(cover_files[i:i+batch], [threshold]*batch)
         pool = ThreadPool(n_core)
         pred_cover += pool.map(ws_detect, params_batch)
         pool.close()
@@ -426,7 +433,7 @@ def ws_score():
 
     pred_stego = []
     for i in range(0, len(stego_files), batch):
-        params_batch = stego_files[i:i+batch]
+        params_batch = zip(stego_files[i:i+batch], [threshold]*batch)
         pool = ThreadPool(n_core)
         pred_stego += pool.map(ws_detect, params_batch)
         pool.close()
