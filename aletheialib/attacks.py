@@ -378,6 +378,9 @@ CALIBRATION_F5_THRESHOLD = 0.10
 # compression, and histogram bins (|coefficient| 0..8) compared
 _CALIBRATION_MODES = [(0, 1), (1, 0), (1, 1)]
 _CALIBRATION_BINS = 8
+# Double compression is chosen only if it reduces the fit error below this
+# fraction of the error of a single compression
+_DOUBLE_COMPRESSION_ERROR_RATIO = 0.8
 
 def _calibration_hist(dct, k, l):
     a = np.abs(dct[k::8, l::8]).ravel().astype(int)
@@ -435,7 +438,8 @@ def calibration_f5_estimate(filename, qualities=range(50, 101)):
 
         Each candidate first compression (standard tables of quality 50-100,
         or none) gives a reference and a beta; the candidate whose reference
-        best explains the histograms of the image is chosen. On ALASKA2 covers
+        best explains the histograms of the image is chosen, if it is clearly
+        better than a single compression. On ALASKA2 covers
         recompressed by F5 the first quality is found within 2 (Q75 → 73-75,
         Q90 → 90-91), and the median beta without message drops from 0.15 to
         0.00 (Q75) and from 0.07 to 0.02 (Q90) """
@@ -448,8 +452,20 @@ def calibration_f5_estimate(filename, qualities=range(50, 101)):
         shutil.rmtree(tmpdir)
     dct_b = Y[0]
     fits = [(q,) + _calibration_fit(dct_b, dct_0) for (q, _), dct_0 in zip(refs, Y[1:])]
-    q, beta, _ = min(fits, key=lambda f: f[2])
-    return float(beta), q
+    single = fits[0]
+    # A first quality close to the current one is the same as a single
+    # compression, and a double compression is only accepted when it explains
+    # the histograms clearly better: otherwise single-compressed images get a
+    # noisier beta (on F5 images made from bitmaps, detection at 0.2 bits per
+    # coefficient dropped from 83 % to 67 %)
+    quality = utils.jpeg_quality(filename, default=None)
+    double = [f for f in fits[1:]
+              if quality is None or abs(f[0]-quality) > 2]
+    if double:
+        best = min(double, key=lambda f: f[2])
+        if best[2] < _DOUBLE_COMPRESSION_ERROR_RATIO*single[2]:
+            return float(best[1]), best[0]
+    return float(single[1]), None
 
 def calibration_f5_beta(filename):
     """ Estimated beta, see calibration_f5_estimate() """
@@ -461,9 +477,7 @@ def calibration_f5_octave_jpeg(filename, return_result=False,
     beta, first_quality = calibration_f5_estimate(filename)
     if return_result:
         return beta
-    quality = utils.jpeg_quality(filename, default=None)
-    if first_quality is not None and quality is not None \
-       and first_quality < quality-2:
+    if first_quality is not None:
         print("Double compression detected. Estimated first quality:",
               first_quality)
     if beta > threshold:
