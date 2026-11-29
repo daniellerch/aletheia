@@ -6,7 +6,6 @@ import shutil
 import magic
 import ntpath
 import tempfile
-import subprocess
 
 from aletheialib import stegosim, utils
 
@@ -16,7 +15,7 @@ from scipy import ndimage
 from cmath import sqrt
 from imageio import imread, imsave
 
-from PIL import Image
+from PIL import Image, JpegImagePlugin
 from PIL.ExifTags import TAGS, GPSTAGS, IFD
 
 from aletheialib.jpeg import JPEG
@@ -221,13 +220,29 @@ def beta_kl(dct_0, dct_b, k, l):
     return (h01*(hb0-h00) + (hb1-h01)*(h02-h01)) / (h01**2 + (h02-h01)**2)
 
 
+def _calibration_chop(src_path, dst_path):
+    """ Calibration reference image (Fridrich et al., Breaking F5): crop 4
+        pixels from the top and left and re-encode with the same
+        quantization tables and chroma subsampling as the source, so both
+        images are comparable in the DCT domain. """
+    src = Image.open(src_path)
+    cropped = src.crop((4, 4, src.size[0], src.size[1]))
+    options = {"qtables": src.quantization}
+    # get_sampling() returns -1 for single-channel and CMYK JPEGs, where
+    # chroma subsampling does not apply.
+    subsampling = JpegImagePlugin.get_sampling(src)
+    if subsampling != -1:
+        options["subsampling"] = subsampling
+    cropped.save(dst_path, "JPEG", **options)
+
+
 def calibration_f5(path):
     """ it uses jpeg_toolbox """
     import jpeg_toolbox as jt
 
     tmpdir = tempfile.mkdtemp()
     predfile = os.path.join(tmpdir, 'img.jpg')
-    subprocess.run(["convert", "-chop", "4x4", os.path.abspath(path), predfile])
+    _calibration_chop(path, predfile)
     im_jpeg = jt.load(path)
     impred_jpeg = jt.load(predfile)
     shutil.rmtree(tmpdir)
@@ -254,7 +269,7 @@ def calibration_chisquare_mode(path):
 
     tmpdir = tempfile.mkdtemp()
     predfile = os.path.join(tmpdir, 'img.jpg')
-    subprocess.run(["convert", "-chop", "4x4", os.path.abspath(path), predfile])
+    _calibration_chop(path, predfile)
     im_jpeg = jt.load(path)
     impred_jpeg = jt.load(predfile)
     shutil.rmtree(tmpdir)
@@ -301,7 +316,7 @@ def calibration_f5_octave_jpeg(filename, return_result=False):
     """ It uses JPEG from octave """
     tmpdir = tempfile.mkdtemp()
     predfile = os.path.join(tmpdir, 'img.jpg')
-    subprocess.run(["convert", "-chop", "4x4", os.path.abspath(filename), predfile])
+    _calibration_chop(filename, predfile)
 
     im_jpeg = JPEG(filename)
     impred_jpeg = JPEG(predfile)
