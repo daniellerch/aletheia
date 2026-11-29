@@ -15,6 +15,31 @@ from multiprocessing import cpu_count
 from PIL import Image
 import aletheialib.octave_interface as O
 
+# {{{ _lsb_image_error()
+def _lsb_image_error(path):
+    """ Error message if the structural LSB attacks can not analyze the
+        image, or None. A JPEG is rejected: a message hidden in the LSB of
+        the pixels does not survive JPEG compression, and the decompressed
+        pixels give false positives """
+    if not aletheialib.utils.is_valid_image(path):
+        return "Please, provide a valid image"
+    if aletheialib.utils.is_jpeg_file(path):
+        return ("JPEG images can not be analyzed with LSB replacement attacks: "
+                "use an uncompressed image (PNG, BMP, TIFF, PGM...)")
+    return None
+
+def _lsb_files(files):
+    """ Files that the structural LSB attacks can analyze """
+    ok = []
+    for f in files:
+        err = _lsb_image_error(f)
+        if err:
+            print("WARNING: image ignored:", f, "-", err)
+        else:
+            ok.append(f)
+    return ok
+# }}}
+
 # {{{ _read_planes()
 def _read_planes(path):
     """ Read an image as gray (HxW) or color (HxWx3+). Gray images with an
@@ -46,8 +71,9 @@ def spa():
     import aletheialib.attacks
     from imageio import imread
 
-    if not aletheialib.utils.is_valid_image(sys.argv[2]):
-        print("Please, provide a valid image")
+    err = _lsb_image_error(sys.argv[2])
+    if err:
+        print(err)
         sys.exit(1)
 
     threshold = 0.05
@@ -91,8 +117,9 @@ def rs():
     import aletheialib.attacks
     from imageio import imread
 
-    if not aletheialib.utils.is_valid_image(sys.argv[2]):
-        print("Please, provide a valid image")
+    err = _lsb_image_error(sys.argv[2])
+    if err:
+        print(err)
         sys.exit(1)
 
     threshold=0.05
@@ -133,8 +160,9 @@ def ws():
 
     download_octave_code("WS")
 
-    if not aletheialib.utils.is_valid_image(sys.argv[2]):
-        print("Please, provide a valid image")
+    err = _lsb_image_error(sys.argv[2])
+    if err:
+        print(err)
         sys.exit(1)
 
     threshold=0.05
@@ -182,8 +210,9 @@ def triples():
 
     download_octave_code("TRIPLES")
 
-    if not aletheialib.utils.is_valid_image(sys.argv[2]):
-        print("Please, provide a valid image")
+    err = _lsb_image_error(sys.argv[2])
+    if err:
+        print(err)
         sys.exit(1)
 
 
@@ -233,8 +262,9 @@ def aump():
 
     download_octave_code("AUMP")
 
-    if not aletheialib.utils.is_valid_image(sys.argv[2]):
-        print("Please, provide a valid image")
+    err = _lsb_image_error(sys.argv[2])
+    if err:
+        print(err)
         sys.exit(1)
 
 
@@ -305,8 +335,8 @@ def spa_score():
     cover_dir=sys.argv[2]
     stego_dir=sys.argv[3]
 
-    cover_files = sorted(glob.glob(os.path.join(cover_dir, '*')))
-    stego_files = sorted(glob.glob(os.path.join(stego_dir, '*')))
+    cover_files = _lsb_files(sorted(glob.glob(os.path.join(cover_dir, '*'))))
+    stego_files = _lsb_files(sorted(glob.glob(os.path.join(stego_dir, '*'))))
 
     if len(sys.argv)==5:
         threshold = float(sys.argv[4])
@@ -377,8 +407,8 @@ def ws_score():
     cover_dir=sys.argv[2]
     stego_dir=sys.argv[3]
 
-    cover_files = sorted(glob.glob(os.path.join(cover_dir, '*')))
-    stego_files = sorted(glob.glob(os.path.join(stego_dir, '*')))
+    cover_files = _lsb_files(sorted(glob.glob(os.path.join(cover_dir, '*'))))
+    stego_files = _lsb_files(sorted(glob.glob(os.path.join(stego_dir, '*'))))
 
 
     batch=1000

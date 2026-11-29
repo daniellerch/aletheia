@@ -69,6 +69,29 @@ def is_8bit_image(path):
     except Exception:
         return False
 
+def is_jpeg_file(path):
+    """ True if the file content is JPEG (signature FF D8 FF), whatever its
+        extension """
+    try:
+        with open(path, "rb") as f:
+            return f.read(3) == b"\xff\xd8\xff"
+    except OSError:
+        return False
+
+JPEG_EXTENSIONS = (".jpg", ".jpeg", ".jpe", ".jfif")
+
+def image_type_error(path):
+    """ Error message if the content (JPEG or not) does not match the file
+        extension, or None. The rest of the pipeline keeps the file name, so
+        both must agree """
+    jpeg_ext = os.path.splitext(path)[1].lower() in JPEG_EXTENSIONS
+    jpeg_content = is_jpeg_file(path)
+    if jpeg_content and not jpeg_ext:
+        return "it is a JPEG image, but its extension is not .jpg/.jpeg: rename it"
+    if jpeg_ext and not jpeg_content:
+        return "it has a JPEG extension but it is not a JPEG image: rename it with its real extension"
+    return None
+
 def is_valid_image(path):
 
     try:

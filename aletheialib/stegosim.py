@@ -40,8 +40,7 @@ EMB_FN_SAVING_METHODS = ["j-uniward", "j-uniward-color", "j-mipod",
 
 def is_compatible(name, path):
     """ JPEG simulators need JPEG images and spatial ones need bitmaps """
-    ext = os.path.splitext(path)[1].lower()
-    is_jpeg = ext in (".jpg", ".jpeg")
+    is_jpeg = utils.is_jpeg_file(path)
     return is_jpeg == (name.replace("-sim", "").replace("-", "_") in JPEG_METHODS)
 
 def is_embed_fn_saving(name):

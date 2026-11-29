@@ -859,14 +859,14 @@ def _actor(image_dir, output_file, dev_id="cpu"):
         sys.exit(1)
 
     
-    ext = os.path.splitext(files[0])[1].lower().replace('.jpeg', '.jpg')
+    import aletheialib.utils
+    is_jpeg = aletheialib.utils.is_jpeg_file(files[0])
     for f in files:
-        curr_ext = os.path.splitext(f)[1].lower().replace('.jpeg', '.jpg')
-        if ext != curr_ext:
-            print(f"ERROR: All images must be of the same type: {curr_ext}!={ext} \n")
+        if aletheialib.utils.is_jpeg_file(f) != is_jpeg:
+            print("ERROR: All images must be of the same type (all JPEG or none):", f, "\n")
             sys.exit(1)
 
-    if ext=='.jpg':
+    if is_jpeg:
         simulators = ["outguess-sim", "steghide-sim", "nsf5-color-sim", "j-uniward-color-sim"]
     else:
         simulators = ["steganogan-sim", "lsbm-sim", "hill-color-sim", "s-uniward-color-sim"]

@@ -33,7 +33,7 @@ def launch():
                 print(f, " is not a valid image")
                 continue
 
-            if not f.lower().endswith(('.jpg', '.jpeg')):
+            if not aletheialib.utils.is_jpeg_file(f):
                 print(f, "is not a JPEG file")
                 continue
 
@@ -51,7 +51,7 @@ def launch():
             print("Please, provide a valid image")
             sys.exit(1)
 
-        if not sys.argv[2].lower().endswith(('.jpg', '.jpeg')):
+        if not aletheialib.utils.is_jpeg_file(sys.argv[2]):
             print("Please, provide a JPEG file")
             sys.exit(1)
 

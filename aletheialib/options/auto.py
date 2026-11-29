@@ -18,10 +18,15 @@ doc = "\n" \
 
 
 
-def _format_line(value, length, threshold=0.5):
+# Probabilities are shown at most as 0.9: a model output is never certainty.
+# Any value that would round to 1.0 is capped, not only an exact 1.
+def _cap_probability(value):
+    return min(value, 0.9) if value >= 0.95 else value
+
+def _format_line(value, length, threshold=0.5, probability=True):
     # {{{
-    if value==1:
-        value = 0.9
+    if probability:
+        value = _cap_probability(value)
     if value > threshold:
         return ("["+str(round(value,1))+"]").center(length, ' ')
     return str(round(value,1)).center(length, ' ')
@@ -29,8 +34,7 @@ def _format_line(value, length, threshold=0.5):
 
 def _format_line_2(value1, value2, length):
     # {{{
-    if value1==1:
-        value1 = 0.9
+    value1 = _cap_probability(value1)
     v1 = str(round(value1,1))
     v2 = str(round(value2,1))
     if value1 > 0.5:
@@ -80,8 +84,7 @@ def _auto():
     jpg_files = []
     bitmap_files = []
     for f in files:
-        _, ext = os.path.splitext(f)
-        if ext.lower() in ['.jpg', '.jpeg']:
+        if aletheialib.utils.is_jpeg_file(f):
             jpg_files.append(f)
         else:
             bitmap_files.append(f)
@@ -92,9 +95,6 @@ def _auto():
 
     # JPG
     if len(jpg_files)>0:
-
-        nn = load_model(nn, "effnetb0-A-alaska2-outguess")
-        outguess_pred = nn.predict(jpg_files, 10)
 
         nn = load_model(nn, "effnetb0-A-alaska2-steghide")
         steghide_pred = nn.predict(jpg_files, 10)
@@ -108,8 +108,8 @@ def _auto():
 
         mx = 20
         print("")
-        print(' '*mx + " Outguess  Steghide   nsF5  J-UNIWARD *")
-        print('-'*mx + "---------------------------------------")
+        print(' '*mx + " Steghide   nsF5  J-UNIWARD *")
+        print('-'*mx + "------------------------------")
         for i in range(len(jpg_files)):
             name = os.path.basename(nn.source_path(jpg_files[i]))
             if len(name)>mx:
@@ -118,8 +118,7 @@ def _auto():
                 name = name.ljust(mx, ' ')
             
             print(name, 
-                  _format_line(outguess_pred[i], 9),
-                  _format_line(steghide_pred[i], 8),
+                  _format_line(steghide_pred[i], 9),
                   _format_line(nsf5_pred[i], 8),
                   _format_line(juniw_pred[i], 8),
                   )
@@ -205,8 +204,7 @@ def auto():
     jpg_files = []
     bitmap_files = []
     for f in files:
-        _, ext = os.path.splitext(f)
-        if ext.lower() in ['.jpg', '.jpeg']:
+        if aletheialib.utils.is_jpeg_file(f):
             jpg_files.append(f)
         else:
             bitmap_files.append(f)
@@ -218,13 +216,14 @@ def auto():
         download_octave_jpeg_toolbox()
         download_octave_code("NSF5_COLOR")
         download_octave_code("J_UNIWARD_COLOR")
-        aletheialib.utils.check_bin("outguess")
         aletheialib.utils.check_bin("steghide")
 
+        # OutGuess is not checked: its model flags any recompressed JPEG
+        # (OutGuess saves with quality 75), with or without a message
         mx = 20
         print("")
-        print(' '*mx + "   Outguess      Steghide      nsF5          J-UNIWARD * ")
-        print('-'*mx + "---------------------------------------------------------")
+        print(' '*mx + "   Steghide      nsF5          J-UNIWARD * ")
+        print('-'*mx + "-------------------------------------------")
         for i in range(len(jpg_files)):
             name = os.path.basename(nn.source_path(jpg_files[i]))
             if len(name)>mx:
@@ -232,13 +231,11 @@ def auto():
             else:
                 name = name.ljust(mx, ' ')
  
-            outguess_dci, outguess_pred = dci_si_method(jpg_files[i], "outguess-sim")
             steghide_dci, steghide_pred = dci_si_method(jpg_files[i], "steghide-sim")
             nsf5_dci, nsf5_pred = dci_si_method(jpg_files[i], "nsf5-color-sim")
             juniw_dci, juniw_pred = dci_si_method(jpg_files[i], "j-uniward-color-sim")
 
             print(name, 
-                  _format_line_2(outguess_pred, outguess_dci, 13),
                   _format_line_2(steghide_pred, steghide_dci, 13),
                   _format_line_2(nsf5_pred, nsf5_dci, 13),
                   _format_line_2(juniw_pred, juniw_dci, 13),
@@ -263,18 +260,19 @@ def auto():
             else:
                 name = name.ljust(mx, ' ')
  
+            # Same rule as the ws command: payload (2*beta) of the channel
+            # with the highest estimate, shown from 0.05
             beta = max(O._attack('WS', bitmap_files[i], params={"channel":c})["data"][0][0]
                        for c in (1, 2, 3))
-            if beta<=0.05:
-                beta = 0
-     
             lsbr_pred = beta*2
+            if lsbr_pred < 0.05:
+                lsbr_pred = 0
             lsbm_dci, lsbm_pred = dci_si_method(bitmap_files[i], "lsbm-sim")
             hill_dci, hill_pred = dci_si_method(bitmap_files[i], "hill-color-sim")
             uniw_dci, uniw_pred = dci_si_method(bitmap_files[i], "s-uniward-color-sim")
 
             print(name, 
-                  _format_line(lsbr_pred, 6, 0),
+                  _format_line(lsbr_pred, 6, 0, probability=False),
                   _format_line_2(lsbm_pred, lsbm_dci, 13),
                   _format_line_2(hill_pred, hill_dci, 13),
                   _format_line_2(uniw_pred, uniw_dci, 13),
@@ -282,7 +280,8 @@ def auto():
 
 
     print("")
-    print(" *  Probability of steganographic content using the indicated method.")
+    print(" *  Probability of steganographic content using the indicated method")
+    print("    (shown at most as 0.9).")
     print("( ) Accuracy (confidence) of the results using the DCI-SI technique.")   
     print(" ^  In LSBR the estimated payload is shown instead of the probability.")
     print("")
@@ -321,11 +320,10 @@ def dci():
         sys.exit(1)
 
     
-    ext = os.path.splitext(files[0])[1].lower().replace('.jpeg', '.jpg')
+    is_jpeg = aletheialib.utils.is_jpeg_file(files[0])
     for f in files:
-        curr_ext = os.path.splitext(f)[1].lower().replace('.jpeg', '.jpg')
-        if ext != curr_ext:
-            print(f"ERROR: All images must be of the same type: {curr_ext}!={ext} \n")
+        if aletheialib.utils.is_jpeg_file(f) != is_jpeg:
+            print("ERROR: All images must be of the same type (all JPEG or none):", f, "\n")
             sys.exit(1)
 
     import shutil
