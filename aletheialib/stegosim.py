@@ -51,6 +51,22 @@ def is_embed_fn_saving(name):
 
 # {{{ embed_message()
 
+# Formats in which a simulated stego image can be saved without loss. The
+# output keeps the input name, so lossy formats (GIF palettes, lossy WebP)
+# would alter the embedding changes.
+LOSSLESS_EXTENSIONS = [".png", ".bmp", ".tif", ".tiff", ".pgm", ".ppm",
+                       ".pnm", ".webp"]
+
+def _imwrite_lossless(dst_path, X):
+    ext = os.path.splitext(dst_path)[1].lower()
+    if ext not in LOSSLESS_EXTENSIONS:
+        raise ValueError(f"cannot save {ext} images without loss: "+dst_path)
+    if ext == ".webp":
+        # exact: keep the RGB values of transparent pixels
+        imwrite(dst_path, X, lossless=True, exact=True)
+    else:
+        imwrite(dst_path, X)
+
 def _resolve_payload(payload):
     """
     A range like '0.10-0.50' returns a random value inside it. Anything else
@@ -83,7 +99,7 @@ def embed(params):
         else:
             X=embed_fn(path, payload)
             try:
-                imwrite(dst_path, X.astype('uint8'))
+                _imwrite_lossless(dst_path, X.astype('uint8'))
             except Exception as e:
                 print(str(e))
 

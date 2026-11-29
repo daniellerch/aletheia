@@ -111,7 +111,7 @@ def _auto():
         print(' '*mx + " Outguess  Steghide   nsF5  J-UNIWARD *")
         print('-'*mx + "---------------------------------------")
         for i in range(len(jpg_files)):
-            name = os.path.basename(jpg_files[i])
+            name = os.path.basename(nn.source_path(jpg_files[i]))
             if len(name)>mx:
                 name = name[:mx-3]+"..."
             else:
@@ -145,7 +145,7 @@ def _auto():
         print(' '*mx + "   LSBR      LSBM      HILL *")
         print('-'*mx + "-----------------------------")
         for i in range(len(bitmap_files)):
-            name = os.path.basename(bitmap_files[i])
+            name = os.path.basename(nn.source_path(bitmap_files[i]))
             if len(name)>mx:
                 name = name[:mx-3]+"..."
             else:
@@ -226,7 +226,7 @@ def auto():
         print(' '*mx + "   Outguess      Steghide      nsF5          J-UNIWARD * ")
         print('-'*mx + "---------------------------------------------------------")
         for i in range(len(jpg_files)):
-            name = os.path.basename(jpg_files[i])
+            name = os.path.basename(nn.source_path(jpg_files[i]))
             if len(name)>mx:
                 name = name[:mx-3]+"..."
             else:
@@ -257,7 +257,7 @@ def auto():
         print(' '*mx + "  LSBR^   LSBM          HILL          UNIWARD *")
         print('-'*mx + "------------------------------------------------")
         for i in range(len(bitmap_files)):
-            name = os.path.basename(bitmap_files[i])
+            name = os.path.basename(nn.source_path(bitmap_files[i]))
             if len(name)>mx:
                 name = name[:mx-3]+"..."
             else:
@@ -361,7 +361,7 @@ def dci():
     original_path = {}
     for f in A_files:
         shutil.copy(f, A_dir)
-        original_path[os.path.basename(f)] = os.path.join(sys.argv[3], os.path.basename(f))
+        original_path[os.path.basename(f)] = A_nn.source_path(f)
     A_files = sorted(glob.glob(os.path.join(A_dir, '*')))
 
     B_dir=tempfile.mkdtemp()
@@ -475,7 +475,8 @@ def dci_si():
     else:
         files = [path]
 
-    files = aletheialib.models.NN("effnetb0", inference=True).filter_images(files)
+    nn = aletheialib.models.NN("effnetb0", inference=True)
+    files = nn.filter_images(files)
     if len(files)==0:
         print("ERROR: please provide valid color images")
         sys.exit(1)
@@ -501,7 +502,7 @@ def dci_si():
         if aa_mean > 0.5:
             textpred = "stego"
 
-        name = os.path.basename(image_path)
+        name = os.path.basename(nn.source_path(image_path))
         if len(name)>mx:
             name = name[:mx-3]+"..."
         else:

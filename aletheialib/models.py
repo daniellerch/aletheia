@@ -13,6 +13,7 @@ from aletheialib import utils
 from scipy.io import savemat, loadmat
 from scipy import signal # ndimage
 from imageio import imread
+from PIL import Image
 
 from multiprocessing.dummy import Pool as ThreadPool
 from multiprocessing import cpu_count
@@ -206,6 +207,15 @@ class AccumulatingModel(tf.keras.Model):
 
 
 # }}}
+
+
+def _image_mode(path):
+    """ PIL mode of an image, or None if it can not be opened """
+    try:
+        with Image.open(path) as im:
+            return im.mode
+    except Exception:
+        return None
 
 
 class NN:
@@ -802,14 +812,18 @@ class NN:
 
     def _rgb_copy(self, path, rgb):
         # {{{
-        """ Lossless RGB copy of `path` (same basename) in a temporary directory
-            removed at exit. """
+        """ Lossless (PNG) RGB copy of `path` in a temporary directory removed
+            at exit. The original name is kept, with ".png" appended if it has
+            another extension. """
         import atexit
         from imageio import imwrite
         if getattr(self, "_rgb_copy_dir", None) is None:
             self._rgb_copy_dir = tempfile.mkdtemp()
             atexit.register(shutil.rmtree, self._rgb_copy_dir, True)
-        dst = os.path.join(self._rgb_copy_dir, os.path.basename(path))
+        name = os.path.basename(path)
+        if os.path.splitext(name)[1].lower() != ".png":
+            name += ".png"
+        dst = os.path.join(self._rgb_copy_dir, name)
         imwrite(dst, rgb)
         if getattr(self, "_rgb_copy_source", None) is None:
             self._rgb_copy_source = {}
@@ -833,9 +847,14 @@ class NN:
                 print("WARNING: cannot read, image ignored:", f)
                 continue
 
+            # CMYK images also have four channels, but none of them is RGB
+            if img.ndim==3 and img.shape[2]==4 and _image_mode(f)=="CMYK":
+                print("WARNING: image ignored:", f, ", CMYK images are not supported")
+                continue
+
             # Alpha is not image content for steganalysis: analyze the color
-            # channels of an RGBA image through an RGB copy (same file name,
-            # lossless), so prediction and embedding (DCI B sets) both see RGB.
+            # channels of an RGBA image through a lossless RGB copy, so
+            # prediction and embedding (DCI B sets) both see RGB.
             if (len(img.shape)==3 and self.shape[2]==3 and img.shape[2]==4):
                 print("INFO: alpha channel ignored:", f)
                 f = self._rgb_copy(f, img[:,:,:3])
