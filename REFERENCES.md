@@ -16,6 +16,11 @@ This tool implements steganalysis techniques that are the result of the research
 - **AUMP**: L. Fillatre, Adaptive steganalysis of Least Significant Bit replacement in grayscale natural images. Signal Processing, IEEE Transactions on, vol. 60, issue 2, pp. 556-569, February 2012.
 
 
+## Calibration-based steganalysis
+
+- **Calibration attack**: J. Fridrich, M. Goljan and D. Hogea, Steganalysis of JPEG Images: Breaking the F5 Algorithm. Information Hiding, 5th International Workshop, IH 2002, LNCS vol. 2578, pp. 310-323. Springer-Verlag, 2003.
+
+
 ## Feature extractors
 
 - **SRM**: J. Fridrich and J. Kodovsky, Rich models for steganalysis of digital images, IEEE Transactions on Information Forensics and Security.

@@ -557,7 +557,7 @@ def nn_predict(network):
     pred = nn.predict(test_files, 10)
 
     for i in range(len(pred)):
-        print(test_files[i], round(pred[i],3))
+        print(nn.source_path(test_files[i]), round(pred[i],3))
 
 # }}}
 

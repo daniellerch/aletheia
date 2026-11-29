@@ -811,7 +811,16 @@ class NN:
             atexit.register(shutil.rmtree, self._rgb_copy_dir, True)
         dst = os.path.join(self._rgb_copy_dir, os.path.basename(path))
         imwrite(dst, rgb)
+        if getattr(self, "_rgb_copy_source", None) is None:
+            self._rgb_copy_source = {}
+        self._rgb_copy_source[dst] = path
         return dst
+        # }}}
+
+    def source_path(self, path):
+        # {{{
+        """ Original file of a path returned by filter_images(). """
+        return getattr(self, "_rgb_copy_source", {}).get(path, path)
         # }}}
 
     def filter_images(self, files):
@@ -828,8 +837,8 @@ class NN:
             # channels of an RGBA image through an RGB copy (same file name,
             # lossless), so prediction and embedding (DCI B sets) both see RGB.
             if (len(img.shape)==3 and self.shape[2]==3 and img.shape[2]==4):
+                print("INFO: alpha channel ignored:", f)
                 f = self._rgb_copy(f, img[:,:,:3])
-                print("INFO: alpha channel ignored:", os.path.basename(f))
                 img = img[:,:,:3]
 
             if len(img.shape)!=3 or img.shape[2] != self.shape[2]:
