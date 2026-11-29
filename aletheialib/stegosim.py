@@ -326,13 +326,18 @@ def steghide(path, payload, dst_path):
 # {{{ f5()
 def f5(path, payload, dst_path):
 
-    # bytes to hide
-    nbytes = 0
+    # Payload in bits per nonzero AC coefficient, as in the other JPEG
+    # simulators (DC coefficients are not counted)
+    nz_ac = 0
     jpeg = JPEG(path)
     for i in range(jpeg.components()):
-        nz_coeffs = np.count_nonzero(jpeg.coeffs(i))
-        nbytes += nz_coeffs*float(payload)
-    nbytes = int(round(nbytes))
+        coeffs = jpeg.coeffs(i)
+        nz_ac += np.count_nonzero(coeffs) - np.count_nonzero(coeffs[0::8, 0::8])
+    nbytes = int(round(nz_ac*float(payload)/8))
+
+    # F5 decompresses the image and compresses it again (quality 80 by
+    # default): keep the quality of the source image
+    quality = utils.jpeg_quality(path, default=80)
 
     # Get the directory where the resources are installed
     dir_path = os.path.dirname(os.path.realpath(__file__))
@@ -340,12 +345,12 @@ def f5(path, payload, dst_path):
     utils.check_bin("java")   
     utils.allow_f5_java()
 
-    print("payload:", payload, "bytes to hide:", nbytes)
+    print("payload:", payload, "bytes to hide:", nbytes, "quality:", quality)
 
     password = ''.join(random.sample(string.ascii_letters+string.digits, 8))
 
     # F5 uses AWT and needs a display: use a virtual one if there is none
-    cmd = ["java", "Embed", "-p", password, "-e", None,
+    cmd = ["java", "Embed", "-p", password, "-q", str(quality), "-e", None,
            os.path.abspath(path), os.path.abspath(dst_path)]
     if not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
         cmd = ["xvfb-run", "-a"] + cmd
