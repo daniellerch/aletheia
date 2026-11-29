@@ -801,6 +801,7 @@ def e4s_predict():
 
     model_file = sys.argv[2]
     extractor = sys.argv[3]
+    _download_feaext_code(extractor)
     path = aletheialib.utils.absolute_path(sys.argv[4])
 
     files=[]

@@ -4,7 +4,7 @@ scipy
 tensorflow==2.15.0.post1
 scikit-learn
 pandas
-hdf5storage
+hdf5storage>=0.2
 h5py
 matplotlib
 steganogan
