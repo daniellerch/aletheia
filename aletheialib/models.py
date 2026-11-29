@@ -644,9 +644,18 @@ class NN:
 
     def _array_patches(self, image):
         # {{{
-        """ Patches of self.shape covering the whole image (zero padded) """
+        """ Patches of self.shape covering the whole image. An image smaller
+            than a patch is padded by mirroring it: zero padding adds a large
+            flat area that the models do not expect (on 232x232 ALASKA2 crops,
+            the LSBM model missed every stego image at payload 0.40) """
         if len(image.shape) != 3:
             raise ValueError("expected an image with channels")
+
+        pad_rows = max(0, self.shape[0]-image.shape[0])
+        pad_cols = max(0, self.shape[1]-image.shape[1])
+        if pad_rows or pad_cols:
+            image = np.pad(image, ((0, pad_rows), (0, pad_cols), (0, 0)),
+                           mode="symmetric")
 
         row_starts = self._patch_starts(image.shape[0], self.shape[0])
         col_starts = self._patch_starts(image.shape[1], self.shape[1])
