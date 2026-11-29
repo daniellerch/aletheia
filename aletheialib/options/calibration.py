@@ -9,8 +9,8 @@ doc = "\n" \
 
 DOUBLE_COMPRESSION_NOTE = (
     "Note: beta is the estimated fraction of nonzero AC luminance coefficients\n"
-    "modified by F5, not the payload. Recompressed JPEG images (a JPEG saved\n"
-    "again as JPEG) give false positives.")
+    "modified by F5, not the payload. A previous JPEG compression is estimated\n"
+    "and compensated, but recompressed images can still give false positives.")
 
 def launch():
     if len(sys.argv) not in [3, 4]:

@@ -259,6 +259,42 @@ def _jpeg(fn_name, path):
     return
 # }}}
 
+# {{{ _jpeg_luma_many()
+def _jpeg_luma_many(paths):
+    """ Luminance DCT coefficients of several JPEG images, read in a single
+        Octave session """
+    check_octave()
+
+    currdir=os.path.dirname(__file__)
+    basedir=os.path.abspath(os.path.join(currdir, os.pardir))
+    m_path=os.path.join(basedir, 'aletheia-cache', 'octave')
+    if not os.path.isfile(os.path.join(m_path, 'jpeg_read.mex')):
+        tb_path=os.path.join(basedir, 'aletheia-cache', 'jpeg_toolbox')
+        subprocess.run(["make"], cwd=tb_path)
+
+    cells = "{" + ",".join(_q(os.path.abspath(p)) for p in paths) + "}"
+    for i in range(3):
+        tmpdir=tempfile.mkdtemp()
+        try:
+            Y_path=tmpdir+"/Y.mat"
+            m_code=""
+            m_code+="cd("+_q(tmpdir)+");"
+            m_code+="addpath("+_q(m_path)+");"
+            m_code+="warning('off');"
+            m_code+="P="+cells+"; Y=cell(1,numel(P));"
+            m_code+="for i=1:numel(P) s=jpeg_read(P{i}); Y{i}=s.coef_arrays{1}; end;"
+            m_code+="save('-mat7-binary', "+_q(Y_path)+",'Y');"
+            m_code+="exit"
+            utils.run_octave(m_code)
+            Y=loadmat(Y_path)['Y']
+            return [Y[0, j] for j in range(len(paths))]
+        except Exception:
+            print("Error, retry!")
+        finally:
+            shutil.rmtree(tmpdir)
+    raise RuntimeError("cannot read the JPEG coefficients")
+# }}}
+
 # {{{ _attack()
 def _attack(attack_name, path, params={}):
 

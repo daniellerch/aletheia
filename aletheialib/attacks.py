@@ -370,34 +370,102 @@ def calibration_chisquare_mode(path):
 
 # Calibration estimates beta from the luminance only: the chroma histograms
 # are too small and noisy (beta up to 0.20 on clean covers). Threshold measured
-# on ALASKA2 covers and F5 images (single compression): no false positives on
-# the covers, detection from about 0.2 bits per nonzero AC coefficient.
+# on ALASKA2 covers and F5 images: no false positives on the covers, detection
+# from about 0.2 bits per nonzero AC coefficient.
 CALIBRATION_F5_THRESHOLD = 0.10
 
-def calibration_f5_beta(filename):
-    """ Estimated fraction of nonzero AC luminance coefficients modified by
-        F5 (beta, Fridrich et al., Breaking F5). It is not the payload.
-        Double-compressed images (a JPEG saved again as JPEG) give a high
-        beta without any message. """
+# Low-frequency modes used to estimate beta and to choose the first
+# compression, and histogram bins (|coefficient| 0..8) compared
+_CALIBRATION_MODES = [(0, 1), (1, 0), (1, 1)]
+_CALIBRATION_BINS = 8
+
+def _calibration_hist(dct, k, l):
+    a = np.abs(dct[k::8, l::8]).ravel().astype(int)
+    a = np.minimum(a, _CALIBRATION_BINS+1)
+    return np.bincount(a, minlength=_CALIBRATION_BINS+2).astype(float)
+
+def _calibration_fit(dct_b, dct_0):
+    """ beta and the error of the F5 model (h0 + beta*h1, then
+        (1-beta)*hj + beta*h(j+1)) explaining the histograms of the image
+        from those of the reference """
+    beta = np.mean([beta_kl(dct_0, dct_b, k, l) for k, l in _CALIBRATION_MODES])
+    J = _CALIBRATION_BINS
+    error = 0.0
+    for k, l in _CALIBRATION_MODES:
+        H = _calibration_hist(dct_b, k, l)
+        h = _calibration_hist(dct_0, k, l)
+        model = (1-beta)*h[:J+1] + beta*h[1:J+2]
+        model[0] = h[0] + beta*h[1]
+        error += np.sum((H[:J+1]-model)**2)
+    return beta, error
+
+def _calibration_references(src_path, tmpdir, qualities):
+    """ Calibration references: the image cropped by 4 pixels and compressed
+        with its own tables and subsampling ("none"), and, for each candidate
+        first quality q, compressed with q and then with its own tables, which
+        reproduces a double compression """
+    src = Image.open(src_path)
+    options = {"qtables": src.quantization}
+    subsampling = JpegImagePlugin.get_sampling(src)
+    first = {}
+    if subsampling != -1:
+        options["subsampling"] = subsampling
+        first["subsampling"] = subsampling
+    cropped = src.crop((4, 4, src.size[0], src.size[1]))
+    refs = [(None, os.path.join(tmpdir, "none.jpg"))]
+    cropped.save(refs[0][1], "JPEG", **options)
+    for q in qualities:
+        p1 = os.path.join(tmpdir, "q%d_first.jpg" % q)
+        cropped.save(p1, "JPEG", quality=q, **first)
+        p2 = os.path.join(tmpdir, "q%d.jpg" % q)
+        Image.open(p1).save(p2, "JPEG", **options)
+        refs.append((q, p2))
+    return refs
+
+def calibration_f5_estimate(filename, qualities=range(50, 101)):
+    """ F5 calibration attack (Fridrich, Goljan, Hogea, Breaking F5) with the
+        double compression correction of the same paper.
+
+        Returns (beta, first_quality): beta is the estimated fraction of
+        nonzero AC luminance coefficients modified by F5 (not the payload),
+        and first_quality the estimated quality of a previous compression, or
+        None. F5 always recompresses, so a stego image made from a JPEG is
+        double compressed; without the correction the calibrated reference
+        does not reproduce it and beta is high even without a message.
+
+        Each candidate first compression (standard tables of quality 50-100,
+        or none) gives a reference and a beta; the candidate whose reference
+        best explains the histograms of the image is chosen. On ALASKA2 covers
+        recompressed by F5 the first quality is found within 2 (Q75 → 73-75,
+        Q90 → 90-91), and the median beta without message drops from 0.15 to
+        0.00 (Q75) and from 0.07 to 0.02 (Q90) """
+    from aletheialib.octave_interface import _jpeg_luma_many
     tmpdir = tempfile.mkdtemp()
     try:
-        predfile = os.path.join(tmpdir, 'img.jpg')
-        _calibration_chop(filename, predfile)
-        dct_b = JPEG(filename).coeffs(0)
-        dct_0 = JPEG(predfile).coeffs(0)
+        refs = _calibration_references(filename, tmpdir, qualities)
+        Y = _jpeg_luma_many([filename] + [p for _, p in refs])
     finally:
         shutil.rmtree(tmpdir)
-    b01 = beta_kl(dct_0, dct_b, 0, 1)
-    b10 = beta_kl(dct_0, dct_b, 1, 0)
-    b11 = beta_kl(dct_0, dct_b, 1, 1)
-    return (b01+b10+b11)/3
+    dct_b = Y[0]
+    fits = [(q,) + _calibration_fit(dct_b, dct_0) for (q, _), dct_0 in zip(refs, Y[1:])]
+    q, beta, _ = min(fits, key=lambda f: f[2])
+    return float(beta), q
+
+def calibration_f5_beta(filename):
+    """ Estimated beta, see calibration_f5_estimate() """
+    return calibration_f5_estimate(filename)[0]
 
 def calibration_f5_octave_jpeg(filename, return_result=False,
                                threshold=CALIBRATION_F5_THRESHOLD):
     """ It uses JPEG from octave """
-    beta = calibration_f5_beta(filename)
+    beta, first_quality = calibration_f5_estimate(filename)
     if return_result:
         return beta
+    quality = utils.jpeg_quality(filename, default=None)
+    if first_quality is not None and quality is not None \
+       and first_quality < quality-2:
+        print("Double compression detected. Estimated first quality:",
+              first_quality)
     if beta > threshold:
         print("Hidden data found. Modified nonzero AC coefficients (beta):",
               round(beta,3))
