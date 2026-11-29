@@ -113,13 +113,16 @@ def spa_image(image, channel=0):
 
     k = np.sum(np.equal(msb[:-1,:], msb[1:,:]).astype(int))
 
-    if k==0:
-        print("ERROR")
-        sys.exit(1)
-
     a=2*k
     b=2*(2*x-r.size)
     c=y-x
+
+    # Without pairs whose MSBs are equal (k=0) the equation is linear
+    if k==0:
+        if b==0:
+            print("WARNING: SPA can not estimate the payload of this image")
+            return 0.0
+        return 2*(-c/b)
 
     bp=(-b+sqrt(b**2-4*a*c))/(2*a)
     bm=(-b-sqrt(b**2-4*a*c))/(2*a)
