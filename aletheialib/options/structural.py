@@ -57,7 +57,8 @@ doc = "\n" \
 "  - spa:           Sample Pairs Analysis.\n" \
 "  - rs:            RS attack.\n" \
 "  - ws:            Weighted Stego Attack.\n" \
-"  - triples:       Triples Attack.\n"
+"  - triples:       Triples Attack.\n" \
+"  - aump:          AUMP detector.\n"
 
 
 
@@ -236,17 +237,17 @@ def triples():
             print("No hidden data found")
 
         if alpha_R>=threshold:
-            print("Hidden data found in channel R", alpha_R)
+            print("Hidden data found in channel R", round(alpha_R,3))
         if alpha_G>=threshold:
-            print("Hidden data found in channel G", alpha_G)
+            print("Hidden data found in channel G", round(alpha_G,3))
         if alpha_B>=threshold:
-            print("Hidden data found in channel B", alpha_B)
+            print("Hidden data found in channel B", round(alpha_B,3))
 
     else:
         beta = O._attack('TRIPLES', path, params={"channel":1})["data"][0][0]
         alpha = beta*2
         if alpha>=threshold:
-            print("Hidden data found", alpha)
+            print("Hidden data found", round(alpha,3))
         else:
             print("No hidden data found")
 
@@ -254,54 +255,36 @@ def triples():
 # }}}
 
 # {{{ aump()
-# XXX Do not work
 def aump():
     if len(sys.argv)<3:
-        print(sys.argv[0], "aump <image> [false alarm probability]\n")
+        print(sys.argv[0], "aump <image> [threshold]\n")
         sys.exit(0)
-
-    download_octave_code("AUMP")
 
     err = _lsb_image_error(sys.argv[2])
     if err:
         print(err)
         sys.exit(1)
 
-
-    # The AUMP statistic is ~N(0,1) for cover images, so the threshold is
-    # given as a false alarm probability
-    import scipy.stats
-    p_fa = 0.05
+    threshold = aletheialib.attacks.AUMP_THRESHOLD
     if len(sys.argv) == 4:
-        p_fa = float(sys.argv[3])
-    threshold = scipy.stats.norm.ppf(1-p_fa)
-    print("Using false alarm probability:", p_fa, 
-          "(threshold:", str(round(threshold,3))+")")
+        threshold = float(sys.argv[3])
+    print("Using threshold:", threshold)
 
-    path = aletheialib.utils.absolute_path(sys.argv[2])
-    im=Image.open(path)
-    if im.mode in ['RGB', 'RGBA', 'RGBX']:
-        alpha_R = O._attack('AUMP', path, params={"channel":1})["data"][0][0]
-        alpha_G = O._attack('AUMP', path, params={"channel":2})["data"][0][0]
-        alpha_B = O._attack('AUMP', path, params={"channel":3})["data"][0][0]
-
-        if alpha_R<threshold and alpha_G<threshold and alpha_B<threshold:
-            print("No hidden data found")
-
-        if alpha_R>=threshold:
-            print("Hidden data found in channel R", alpha_R)
-        if alpha_G>=threshold:
-            print("Hidden data found in channel G", alpha_G)
-        if alpha_B>=threshold:
-            print("Hidden data found in channel B", alpha_B)
+    I = _read_planes(sys.argv[2])
+    if I.ndim == 2:
+        planes = [("", I)]
     else:
-        alpha = O._attack('AUMP', path, params={"channel":1})["data"][0][0]
-        if alpha>=threshold:
-            print("Hidden data found", alpha)
-        else:
-            print("No hidden data found")
+        planes = [(" in channel "+n, I[:,:,c]) for c, n in enumerate("RGB")]
 
-
+    found = False
+    for name, X in planes:
+        stat, payload = aletheialib.attacks.aump_image(X)
+        if stat >= threshold:
+            found = True
+            print("Hidden data found"+name+". Estimated payload:", round(payload,3),
+                  "(AUMP statistic: "+str(round(stat,3))+")")
+    if not found:
+        print("No hidden data found")
     sys.exit(0)
 # }}}
 

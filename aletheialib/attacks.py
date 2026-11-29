@@ -133,6 +133,59 @@ def spa_image(image, channel=0):
 # }}}
 
 
+# -- AUMP --
+
+# {{{ aump_image()
+# Threshold on the AUMP statistic, measured on uncompressed covers (ALASKA2,
+# BOSSbase, lena: 14 images and 56 crops of 256x256): no false positives, and
+# detection of LSB replacement from a payload of about 0.05-0.10. The
+# statistic is not N(0,1) on real covers, so it is not used as a p-value.
+AUMP_THRESHOLD = 3
+
+def aump_image(X, m=16, d=5):
+    """ AUMP detector for LSB replacement in one channel (L. Fillatre,
+        Adaptive Steganalysis of Least Significant Bit Replacement in
+        Grayscale Natural Images, IEEE TSP 2011). Port of the public domain
+        AUMP.m, with two changes: only the columns that fit in blocks of m
+        pixels are used, and blocks with saturated pixels (0 or 255) are
+        skipped, since the polynomial model does not hold where the image is
+        clipped.
+
+        Returns (statistic, payload). The statistic is the detector output.
+        The payload is the same weighted sum normalized by the weights, as in
+        WS, corrected for the leverage of the local fit (the fit includes the
+        pixel, so it keeps only 1-h of its change). It tends to underestimate
+        by 10-15 % (weights are computed on the stego image) """
+    X = np.asarray(X, dtype='float64')
+    X = X[:, :X.shape[1]//m*m]
+    q = d+1
+    x1 = np.arange(1, m+1)/m
+    H = np.stack([x1**i for i in range(q)], axis=1)
+    P = H @ np.linalg.pinv(H)
+    leverage = np.diag(P)
+    # Blocks of m consecutive pixels of a row, as columns
+    Y = X.reshape(-1, m).T
+    if Y.shape[1] == 0:
+        raise ValueError("image too small for AUMP")
+    Ypred = P @ Y
+    sig2 = np.maximum(np.sum((Y-Ypred)**2, axis=0)/(m-q), 1.0)
+
+    keep = ~np.any((Y == 0) | (Y == 255), axis=0)
+    if not np.any(keep):
+        raise ValueError("all AUMP blocks have saturated pixels")
+    Y, Ypred, sig2 = Y[:, keep], Ypred[:, keep], sig2[keep]
+
+    Kn = Y.shape[1]
+    Ybar = Y+1-2*np.mod(Y, 2)
+    terms = (Y-Ybar)*(Y-Ypred)/sig2
+
+    s_n2 = Kn/np.sum(1/sig2)
+    statistic = np.sqrt(s_n2/(Kn*(m-q)))*np.sum(terms)
+    payload = 2*np.sum(terms)/(np.sum(1-leverage)*np.sum(1/sig2))
+    return float(statistic), float(payload)
+# }}}
+
+
 # -- RS ATTACK --
 
 # {{{ solve()
