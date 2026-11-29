@@ -822,6 +822,10 @@ def e4s_predict():
         # TODO: make it multithread
         X = aletheialib.feaext.extractor_fn(extractor)(f)
         X = X.reshape((1, X.shape[0]))
+        err = clf.features_error(X)
+        if err:
+            print(os.path.basename(f), "ERROR:", err)
+            continue
         p = clf.predict(X)
         #print(p)
         if p[0] == 0:

@@ -38,6 +38,7 @@ class Ensemble4Stego:
         self.__tmpdir=tempfile.mkdtemp()
 
         y=numpy.array(y)
+        n_features = X.shape[1]
         Xc=X[y==0]
         Xs=X[y==1]
 
@@ -69,6 +70,7 @@ class Ensemble4Stego:
         p=utils.run_octave(m_code)
 
         self.__mat_clf=loadmat(pclf)
+        self.__mat_clf["n_features"] = numpy.array([[n_features]])
         shutil.rmtree(self.__tmpdir)
 
     def predict_proba(self, X):
@@ -134,6 +136,30 @@ class Ensemble4Stego:
 
     def load(self, path):
         self.__mat_clf=loadmat(path, appendmat=False)
+
+    def n_features(self):
+        """ Dimension of the features the model was trained with. Older
+            models do not store it: the highest feature index used by the
+            random subspaces is taken instead (with ~80 learners of 800
+            features it is, in practice, the dimension) """
+        if "n_features" in self.__mat_clf:
+            return int(self.__mat_clf["n_features"].ravel()[0])
+        clf = self.__mat_clf["clf"]
+        return max(int(clf[i,0]["subspace"][0,0].max())
+                   for i in range(clf.shape[0]))
+
+    def features_error(self, X):
+        """ Error message if the features do not have the dimension of the
+            model, or None. A model trained on grayscale features would
+            otherwise use only the first channel of a color image """
+        expected = self.n_features()
+        n = X.shape[-1]
+        exact = "n_features" in self.__mat_clf
+        if n < expected or (exact and n != expected) or n > expected*1.01:
+            return (f"the features have dimension {n}, but the model expects "
+                    f"{expected} (a model trained on grayscale images needs "
+                    f"grayscale images, and a color model color images)")
+        return None
 
 # }}}
 
