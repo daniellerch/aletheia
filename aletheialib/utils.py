@@ -41,12 +41,46 @@ def jpeg_quality(path, default=95):
         return default
 # }}}
 
+def _more_than_8_bits(image):
+    """ True if the samples of an opened PIL image have more than 8 bits.
+        Pillow reads some 16-bit images (PNG, PPM) as 8-bit RGB, so the
+        mode is not enough: the raw mode of the data is checked too """
+    if image.mode in ["I", "F"] or image.mode.startswith("I;"):
+        return True
+    bps = getattr(image, "tag_v2", {}).get(258)
+    if bps and max(bps if isinstance(bps, tuple) else (bps,)) > 8:
+        return True
+    for tile in image.tile:
+        args = tile[3] if len(tile) > 3 else None
+        if not isinstance(args, tuple):
+            args = (args,)
+        for a in args:
+            if isinstance(a, str) and (";16" in a or ";32" in a):
+                return True
+            if isinstance(a, int) and a > 255 and tile[0] == "ppm":
+                return True
+    return False
+
+def is_8bit_image(path):
+    """ True if the image can be opened and has 8 bits per sample """
+    try:
+        with Image.open(path) as image:
+            return not _more_than_8_bits(image)
+    except Exception:
+        return False
+
 def is_valid_image(path):
- 
+
     try:
         image = Image.open(path)
     except Exception as e:
         print(str(e))
+        return False
+
+    # Steganalysis works on the 8-bit samples; reducing a 16-bit image to 8
+    # bits would discard the bits that carry the message
+    if _more_than_8_bits(image):
+        print("Images with more than 8 bits per sample are not supported:", path)
         return False
 
     try:

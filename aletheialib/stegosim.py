@@ -130,8 +130,10 @@ def embed_message(embed_fn, path, payload, output_dir,
                 else:
                     files.append(path)
     else:
+        if not utils.is_valid_image(path):
+            return
         files=[path]
-    
+
     # remove files already generated in a previous execution
     filtered_files = []
     for f in files:

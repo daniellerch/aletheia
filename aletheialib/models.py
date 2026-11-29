@@ -847,6 +847,10 @@ class NN:
                 print("WARNING: cannot read, image ignored:", f)
                 continue
 
+            if not utils.is_8bit_image(f):
+                print("WARNING: image ignored:", f, ", images with more than 8 bits per sample are not supported")
+                continue
+
             # CMYK images also have four channels, but none of them is RGB
             if img.ndim==3 and img.shape[2]==4 and _image_mode(f)=="CMYK":
                 print("WARNING: image ignored:", f, ", CMYK images are not supported")
