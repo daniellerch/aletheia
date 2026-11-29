@@ -21,11 +21,7 @@ from PIL.ExifTags import TAGS, GPSTAGS, IFD
 
 from aletheialib.jpeg import JPEG
 
-import multiprocessing
-#from multiprocessing.dummy import Pool as ThreadPool
-from multiprocessing import Pool as ThreadPool 
-from multiprocessing import cpu_count
-from multiprocessing import Pool
+from numpy.lib.stride_tricks import sliding_window_view
 
 
 def _as_native_int_tuples(items):
@@ -143,49 +139,37 @@ def solve(a, b, c):
     return ( -b + sq ) / ( 2*a ), ( -b - sq ) / ( 2*a )
 # }}}
 
-# {{{ smoothness()
-def smoothness(I):
-    return ( np.sum(np.abs( I[:-1,:] - I[1:,:] )) +
-             np.sum(np.abs( I[:,:-1] - I[:,1:] )) )
+# {{{ window_smoothness()
+def window_smoothness(windows):
+    """ RS smoothness (sum of absolute horizontal and vertical first
+        differences) of each window, over the trailing two axes. """
+    horizontal = np.abs(windows[..., :, :-1] - windows[..., :, 1:]).sum(axis=(-2, -1))
+    vertical = np.abs(windows[..., :-1, :] - windows[..., 1:, :]).sum(axis=(-2, -1))
+    return horizontal + vertical
 # }}}
-
-# {{{ groups()
-def groups(I, mask):
-    grp=[]
-    m, n = I.shape
-    x, y = np.abs(mask).shape
-    for i in range(m-x):
-        for j in range(n-y):
-            yield I[i:(i+x), j:(j+y)]
-# }}}
-
-class RSAnalysis(object):
-    def __init__(self, mask):
-        self.mask = mask
-        self.cmask = - mask
-        self.cmask[(mask > 0)] = 0
-        self.abs_mask = np.abs(mask)
-
-    def call(self, group):
-        flip = ((group + self.cmask) ^ self.abs_mask) - self.cmask
-        return  np.sign(smoothness(flip) - smoothness(group))
-
 
 # {{{ difference()
-def difference(I, mask):
-    pool = Pool(multiprocessing.cpu_count())
-    analysis = pool.map(RSAnalysis(mask).call, groups(I, mask))
-    pool.close()
-    pool.join()
+def difference(I, mask, rows_per_chunk=256):
+    """ R-S over the overlapping windows of I with top-left corners in
+        range(m-x) x range(n-y). Rows are processed in chunks to bound
+        the memory used by the window stack. """
+    cmask = -mask
+    cmask[mask > 0] = 0
+    abs_mask = np.abs(mask)
+    x, y = abs_mask.shape
+    m, n = I.shape
 
-    counts = [0, 0, 0]
-    for v in analysis:
-        counts[v] += 1
+    windows = sliding_window_view(I, (x, y))[:m-x, :n-y]
+    R = S = 0
+    for start in range(0, windows.shape[0], rows_per_chunk):
+        w = windows[start:start+rows_per_chunk]
+        flipped = ((w + cmask) ^ abs_mask) - cmask
+        sign = np.sign(window_smoothness(flipped) - window_smoothness(w))
+        R += np.count_nonzero(sign == 1)
+        S += np.count_nonzero(sign == -1)
 
-    N = sum(counts)
-    R = float(counts[1])/N
-    S = float(counts[-1])/N
-    return R-S
+    N = windows.shape[0] * windows.shape[1]
+    return float(R)/N - float(S)/N
 # }}}
 
 # {{{ rs()
