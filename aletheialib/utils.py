@@ -141,6 +141,15 @@ def check_bin(cmd):
         print("ERROR: you need to install "+cmd+" to run this command!");
         sys.exit(1)
 
+def allow_f5_java():
+    """ F5 uses sun.security.provider.SecureRandom, which Java 9+ does not
+        export: allow it for the java processes started from here. Java 8
+        ignores JDK_JAVA_OPTIONS """
+    flag = "--add-exports=java.base/sun.security.provider=ALL-UNNAMED"
+    opts = os.environ.get("JDK_JAVA_OPTIONS", "")
+    if flag not in opts:
+        os.environ["JDK_JAVA_OPTIONS"] = (opts+" "+flag).strip()
+
 # {{{ init_tensorflow_safe()
 def init_tensorflow_safe(prefer_gpu: bool = True, quiet: bool = True):
     """

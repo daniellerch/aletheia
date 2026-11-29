@@ -312,34 +312,41 @@ def calibration_chisquare_mode(path):
 
 
 
-def calibration_f5_octave_jpeg(filename, return_result=False):
-    """ It uses JPEG from octave """
-    tmpdir = tempfile.mkdtemp()
-    predfile = os.path.join(tmpdir, 'img.jpg')
-    _calibration_chop(filename, predfile)
+# Calibration estimates beta from the luminance only: the chroma histograms
+# are too small and noisy (beta up to 0.20 on clean covers). Threshold measured
+# on ALASKA2 covers and F5 images (single compression): no false positives on
+# the covers, detection from about 0.2 bits per nonzero AC coefficient.
+CALIBRATION_F5_THRESHOLD = 0.10
 
-    im_jpeg = JPEG(filename)
-    impred_jpeg = JPEG(predfile)
-    shutil.rmtree(tmpdir)
-    beta_avg = 0.0
-    for i in range(im_jpeg.components()):
-        dct_b = im_jpeg.coeffs(i)
-        dct_0 = impred_jpeg.coeffs(i)
-        b01 = beta_kl(dct_0, dct_b, 0, 1)   
-        b10 = beta_kl(dct_0, dct_b, 1, 0)   
-        b11 = beta_kl(dct_0, dct_b, 1, 1)
-        beta = (b01+b10+b11)/3
-        alpha = beta*2 # payload
-        if alpha > 0.05:
-            beta_avg += beta
-            if not return_result:
-                print("Hidden data found in channel "+str(i)+":", round(alpha,3))
-        else:
-            if not return_result:
-                print("No hidden data found in channel "+str(i))
-    beta_avg /= im_jpeg.components()
+def calibration_f5_beta(filename):
+    """ Estimated fraction of nonzero AC luminance coefficients modified by
+        F5 (beta, Fridrich et al., Breaking F5). It is not the payload.
+        Double-compressed images (a JPEG saved again as JPEG) give a high
+        beta without any message. """
+    tmpdir = tempfile.mkdtemp()
+    try:
+        predfile = os.path.join(tmpdir, 'img.jpg')
+        _calibration_chop(filename, predfile)
+        dct_b = JPEG(filename).coeffs(0)
+        dct_0 = JPEG(predfile).coeffs(0)
+    finally:
+        shutil.rmtree(tmpdir)
+    b01 = beta_kl(dct_0, dct_b, 0, 1)
+    b10 = beta_kl(dct_0, dct_b, 1, 0)
+    b11 = beta_kl(dct_0, dct_b, 1, 1)
+    return (b01+b10+b11)/3
+
+def calibration_f5_octave_jpeg(filename, return_result=False,
+                               threshold=CALIBRATION_F5_THRESHOLD):
+    """ It uses JPEG from octave """
+    beta = calibration_f5_beta(filename)
     if return_result:
-        return beta_avg
+        return beta
+    if beta > threshold:
+        print("Hidden data found. Modified nonzero AC coefficients (beta):",
+              round(beta,3))
+    else:
+        print("No hidden data found. beta:", round(beta,3))
 
 # }}}
 

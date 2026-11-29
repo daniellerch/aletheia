@@ -339,6 +339,7 @@ def f5(path, payload, dst_path):
     dir_path = os.path.dirname(os.path.realpath(__file__))
     dir_path = os.path.join(dir_path, os.pardir, 'aletheia-cache', 'F5')
     utils.check_bin("java")   
+    utils.allow_f5_java()
 
     print("payload:", payload, "bytes to hide:", nbytes)
 

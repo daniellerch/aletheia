@@ -7,27 +7,32 @@ doc = "\n" \
 "  Calibration attacks to JPEG steganography:\n" \
 "  - calibration:   Calibration attack on F5."
 
+DOUBLE_COMPRESSION_NOTE = (
+    "Note: beta is the estimated fraction of nonzero AC luminance coefficients\n"
+    "modified by F5, not the payload. Recompressed JPEG images (a JPEG saved\n"
+    "again as JPEG) give false positives.")
+
 def launch():
-    if len(sys.argv)!=3:
-        #print(sys.argv[0], "calibration <f5|chisquare_mode> <image>\n")
-        print(sys.argv[0], "calibration <image|dir>\n")
+    if len(sys.argv) not in [3, 4]:
+        print(sys.argv[0], "calibration <image|dir> [threshold]\n")
         sys.exit(0)
-
-    #if sys.argv[2] not in ["f5", "chisquare_mode"]:
-    #    print("Please, provide a valid method")
-    #    sys.exit(0)
-
 
     import aletheialib.utils
     import aletheialib.attacks
 
+    threshold = aletheialib.attacks.CALIBRATION_F5_THRESHOLD
+    if len(sys.argv) == 4:
+        threshold = float(sys.argv[3])
+    print("Using threshold:", threshold)
+    print(DOUBLE_COMPRESSION_NOTE)
+    print("")
 
     if os.path.isdir(sys.argv[2]):
-        for f in glob.glob(os.path.join(sys.argv[2], "*")):
+        for f in sorted(glob.glob(os.path.join(sys.argv[2], "*"))):
             if not aletheialib.utils.is_valid_image(f):
                 print(f, " is not a valid image")
                 continue
-     
+
             if not f.lower().endswith(('.jpg', '.jpeg')):
                 print(f, "is not a JPEG file")
                 continue
@@ -35,9 +40,11 @@ def launch():
             try:
                 fn = aletheialib.utils.absolute_path(f)
                 beta = aletheialib.attacks.calibration_f5_octave_jpeg(fn, True)
-                print(f, ", beta:", beta)
-            except:
-                print("Error processing", f)
+            except Exception as e:
+                print("Error processing", f, ":", e)
+                continue
+            verdict = "hidden data found" if beta > threshold else "no hidden data found"
+            print(f, ", beta:", round(beta, 3), ",", verdict)
     else:
 
         if not aletheialib.utils.is_valid_image(sys.argv[2]):
@@ -49,15 +56,4 @@ def launch():
             sys.exit(1)
 
         fn = aletheialib.utils.absolute_path(sys.argv[2])
-        aletheialib.attacks.calibration_f5_octave_jpeg(fn)
-        #print(aletheialib.attacks.calibration_f5_octave_jpeg(fn, True))
-
-        #if "f5" in sys.argv[2]:
-        #    aletheialib.attacks.calibration_f5(fn)
-        #elif "chisquare_mode" in sys.argv[2]:
-        #    aletheialib.attacks.calibration_chisquare_mode(fn)
-
-
-
-
-
+        aletheialib.attacks.calibration_f5_octave_jpeg(fn, threshold=threshold)

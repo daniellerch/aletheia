@@ -203,6 +203,7 @@ def f5(path, password_file):
     dir_path = os.path.join(dir_path, os.pardir, 'aletheia-cache', 'F5')
 
     aletheialib.utils.check_bin("java")   
+    aletheialib.utils.allow_f5_java()
 
     command = f"java -cp {shlex.quote(dir_path)} Extract -p <PASSWORD> -e <OUTPUT_FILE> {shlex.quote(image_path)} "
     generic(command, pass_path, use_filetype=True, continue_searching=True)
