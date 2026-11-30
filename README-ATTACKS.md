@@ -29,7 +29,7 @@ Contents:
 |-----|--------|-------------|
 | BOSSbase | 1000 | Random sample (seed 0) of BOSSbase 1.01 [[1](#references)], 512x512 grayscale, never compressed |
 | DIV2K | 200 | Two 512x512 crops (center and top-left) of each of the 100 validation images of DIV2K [[2](#references)], color |
-| ALASKA2 | 500 | Images of ALASKA2 [[3](#references)] from the part that Aletheia keeps for testing (they are not used to train its models), included in Aletheia v0.3 as `sample_images/alaska2jpg_tst`. JPEG with a single compression, quality 75 (168), 90 (170) and 95 (162) |
+| ALASKA2 | 500 | Cover images of ALASKA2 [[3](#references)] from the test part of the split used to train the models of Aletheia (not used for training). JPEG with a single compression, quality 75 (168), 90 (170) and 95 (162) |
 
 **Payload.** In LSB replacement and LSB matching, the payload is the
 fraction of pixel values (of each channel) that carry a message bit, chosen
