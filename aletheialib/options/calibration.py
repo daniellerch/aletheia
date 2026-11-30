@@ -5,7 +5,8 @@ import glob
 
 doc = "\n" \
 "  Calibration attacks to JPEG steganography:\n" \
-"  - calibration:   Calibration attack on F5."
+"  - calibration:   Calibration attack on F5.\n" \
+"  - double-compression: Detect a previous JPEG compression."
 
 DOUBLE_COMPRESSION_NOTE = (
     "Note: beta is the estimated fraction of nonzero AC luminance coefficients\n"
@@ -57,3 +58,37 @@ def launch():
 
         fn = aletheialib.utils.absolute_path(sys.argv[2])
         aletheialib.attacks.calibration_f5_octave_jpeg(fn, threshold=threshold)
+
+
+def double_compression():
+    if len(sys.argv) not in [3, 4]:
+        print(sys.argv[0], "double-compression <image|dir> [threshold]\n")
+        print("Detects a previous JPEG compression from the histograms of the DCT")
+        print("coefficients, and estimates its quality. It detects a second")
+        print("compression with similar or higher quality than the first (e.g. 75 -> 80,")
+        print("as F5 does); recompression with the same quality or with a much lower")
+        print("quality is not detected.")
+        print("")
+        sys.exit(0)
+
+    import aletheialib.utils
+    import aletheialib.attacks
+
+    threshold = aletheialib.attacks.DOUBLE_COMPRESSION_THRESHOLD
+    if len(sys.argv) == 4:
+        threshold = float(sys.argv[3])
+    print("Using threshold:", threshold)
+
+    path = sys.argv[2]
+    files = sorted(glob.glob(os.path.join(path, "*"))) if os.path.isdir(path) else [path]
+    for f in files:
+        prefix = os.path.basename(f)+": " if len(files) > 1 else ""
+        if not aletheialib.utils.is_jpeg_file(f):
+            print(prefix+"not a JPEG file")
+            continue
+        detected, statistic, first = aletheialib.attacks.double_compression(f, threshold)
+        if detected:
+            print(prefix+"Double compression detected (statistic "+str(round(statistic,3))
+                  +"). Estimated first quality: "+str(first))
+        else:
+            print(prefix+"No double compression detected (statistic "+str(round(statistic,3))+")")

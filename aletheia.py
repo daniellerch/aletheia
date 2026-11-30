@@ -85,6 +85,9 @@ def main():
     elif sys.argv[1] == "calibration":
         options.calibration.launch()
 
+    elif sys.argv[1] == "double-compression":
+        options.calibration.double_compression()
+
 
     # Feature extraction
     elif sys.argv[1] == "srm":

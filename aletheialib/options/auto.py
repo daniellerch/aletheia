@@ -253,7 +253,7 @@ def auto():
             steghide_dci, steghide_pred = dci_si_method(jpg_files[i], "steghide-sim")
             nsf5_dci, nsf5_pred = dci_si_method(jpg_files[i], "nsf5-color-sim")
             juniw_dci, juniw_pred = dci_si_method(jpg_files[i], "j-uniward-color-sim")
-            f5_beta = aletheialib.attacks.calibration_f5_beta(nn.source_path(jpg_files[i]))
+            f5_beta = max(0.0, aletheialib.attacks.calibration_f5_beta(nn.source_path(jpg_files[i])))
 
             print(name, 
                   _format_line(f5_beta, 7, aletheialib.attacks.CALIBRATION_F5_THRESHOLD, probability=False),
@@ -327,7 +327,7 @@ def auto():
         for f in gray_jpegs:
             name = os.path.basename(f)
             name = name[:mx-3]+"..." if len(name)>mx else name.ljust(mx, ' ')
-            beta = aletheialib.attacks.calibration_f5_beta(f)
+            beta = max(0.0, aletheialib.attacks.calibration_f5_beta(f))
             print(name, _format_line(beta, 7, aletheialib.attacks.CALIBRATION_F5_THRESHOLD, probability=False))
 
     print("")

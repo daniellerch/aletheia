@@ -467,6 +467,52 @@ def calibration_f5_estimate(filename, qualities=range(50, 101)):
             return float(best[1]), best[0]
     return float(single[1]), None
 
+# {{{ double_compression()
+# Double quantization leaves bumps and gaps in the histograms of the DCT
+# coefficients (Lukáš & Fridrich, DFRWS 2003; Popescu & Farid, IH 2004): with a
+# single compression the histogram of |c| of a low-frequency mode decreases
+# smoothly, with two different quantization steps it goes up and down. The
+# statistic is the sum of the increases of that histogram (|c| = 1..15)
+# divided by its total, the largest over 8 low-frequency modes. It detects a
+# second compression with similar or higher quality than the first; the same
+# quality and a much lower quality leave no trace in the histograms.
+DOUBLE_COMPRESSION_THRESHOLD = 0.09
+_DOUBLE_COMPRESSION_MODES = [(0,1), (1,0), (1,1), (0,2), (2,0), (1,2), (2,1), (2,2)]
+_DOUBLE_COMPRESSION_BINS = 15
+
+def double_compression_statistic(dct):
+    """ Histogram irregularity of the luminance DCT coefficients (see above) """
+    R = _DOUBLE_COMPRESSION_BINS
+    best = 0.0
+    for k, l in _DOUBLE_COMPRESSION_MODES:
+        v = np.abs(dct[k::8, l::8].ravel()).astype(np.int64)
+        h = np.bincount(np.minimum(v, R+1), minlength=R+2)[1:R+1].astype(float)
+        if h.sum() < 200:
+            continue
+        best = max(best, np.maximum(0, np.diff(h)).sum()/h.sum())
+    return float(best)
+
+def double_compression(filename, threshold=DOUBLE_COMPRESSION_THRESHOLD):
+    """ (detected, statistic, first_quality). The first quality is estimated
+        only when double compression is detected, with the reference of the
+        calibration attack that best explains the histograms """
+    statistic = double_compression_statistic(JPEG(filename).coeffs(0))
+    if statistic <= threshold:
+        return False, statistic, None
+    return True, statistic, _first_quality_estimate(filename)
+
+def _first_quality_estimate(filename, qualities=range(50, 101)):
+    from aletheialib.octave_interface import _jpeg_luma_many
+    tmpdir = tempfile.mkdtemp()
+    try:
+        refs = _calibration_references(filename, tmpdir, qualities)[1:]
+        Y = _jpeg_luma_many([filename] + [p for _, p in refs])
+    finally:
+        shutil.rmtree(tmpdir)
+    errors = [(_calibration_fit(Y[0], dct_0)[1], q) for (q, _), dct_0 in zip(refs, Y[1:])]
+    return min(errors)[1]
+# }}}
+
 def calibration_f5_beta(filename):
     """ Estimated beta, see calibration_f5_estimate() """
     return calibration_f5_estimate(filename)[0]
