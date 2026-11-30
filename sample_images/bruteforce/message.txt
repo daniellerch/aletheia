@@ -1,0 +1,1 @@
+Aletheia brute-force fixture: successful extraction confirms the known test password.

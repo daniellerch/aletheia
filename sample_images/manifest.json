@@ -16,5 +16,11 @@
     "rgba.png": "RGBA image with partial alpha",
     "metadata.jpg": "JPEG with Artist EXIF tag",
     "eof-payload.gif": "existing GIF EOF fixture"
+  },
+  "bruteforce": {
+    "password_file": "passwords.txt",
+    "known_fixture_password": "aletheia-test-password",
+    "formats": ["F5 JPEG", "Steghide JPEG", "OutGuess JPEG", "OpenStego PNG"],
+    "payload": "message.txt"
   }
 }
