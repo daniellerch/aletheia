@@ -365,6 +365,9 @@ def auto():
     if gray_files:
         print("    Grayscale images are only checked with LSBR (uncompressed) or F5 (JPEG),")
         print("    and for data after the end and metadata: the models are for color images.")
+    if bitmap_files or gray_bitmaps:
+        print("    To inspect the bit planes of an uncompressed image:")
+        print("    ./aletheia.py bit-planes <image> <output-dir>")
     print("")
 
 # }}}

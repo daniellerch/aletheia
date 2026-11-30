@@ -20,7 +20,8 @@ Contents:
 4. [Double JPEG compression](#double-jpeg-compression)
 5. [Data after the end of the image and metadata](#data-after-the-end-of-the-image-and-metadata)
 6. [Not measured](#not-measured)
-7. [References](#references)
+7. [Reproducing the measurements](#reproducing-the-measurements)
+8. [References](#references)
 
 
 ## Image sets
@@ -212,6 +213,26 @@ photos) that `eof-check` reports as added by the camera.
 - `triples`: implemented in Octave, slower; not included.
 - `bit-planes`: a visual tool, without a verdict.
 - `brute-force-*`: they find the password if it is in the list.
+
+
+## Reproducing the measurements
+
+The scripts are in [testing/attacks](testing/attacks): `prepare.py` builds
+the image sets, `experiments.py` runs the attacks and `analyze.py` prints the
+tables of this page. They need BOSSbase 1.01, `DIV2K_valid_HR.zip`, the
+external code of Aletheia (`./aletheia.py download-external`), Java and the
+`v0.3` tag of the repository (`git fetch --tags`), from which the ALASKA2
+images are taken:
+
+```bash
+BOSSBASE_DIR=/path/BOSSbase_1.01 DIV2K_ZIP=/path/DIV2K_valid_HR.zip \
+SYSTEM_IMAGES=/usr/share testing/attacks/run.sh
+```
+
+The results are written to `/tmp/aletheia-attacks-eval` (`ATTACKS_EVAL_DIR`).
+With 10 workers (`WORKERS`) it takes several hours. The random embeddings
+use fixed seeds, but F5 and the system images depend on the machine, so
+those numbers can change slightly.
 
 
 ## References

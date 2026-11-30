@@ -86,7 +86,10 @@ Metadata: nothing suspicious
  *  Probability of steganographic content using the indicated method
     (shown at most as 0.9).
 ( ) Accuracy (confidence) of the results using the DCI-SI technique.
- ^  In LSBR the estimated payload is shown instead of the probability.
+ ^  Instead of the probability: in LSBR the estimated payload, and in F5
+    the calibration beta (modified nonzero AC coefficients, from 0.10).
+    To inspect the bit planes of an uncompressed image:
+    ./aletheia.py bit-planes <image> <output-dir>
 
 
 ```

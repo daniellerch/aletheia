@@ -140,7 +140,7 @@ containing 90% of the images and validated using the remaining 10%.
 
 
 The Bossbase contains 10000 images and can be downloaded from 
-[here](http://agents.fel.cvut.cz/stegodata/BossBase-1.01-cover.tar.bz2).
+[here](https://dde.binghamton.edu/download/ImageDB/BOSSbase_1.01.zip).
 
 
 | Model file                            | val score |
