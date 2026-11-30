@@ -8,7 +8,7 @@ test material; their source identifiers are recorded in `manifest.json`.
 | Directory | Contents | Commands covered |
 | --- | --- | --- |
 | `auto/spatial` | 6 covers, their LSBR counterparts and 6 LSBM, HILL and S-UNIWARD stegos | `auto`, structural attacks and bitmap tools |
-| `auto/jpeg` | 6 covers, valid JPEG coefficient-change counterparts and 6 Steghide, nsF5 and J-UNIWARD stegos | `auto`, JPEG tools |
+| `auto/jpeg` | 6 covers, valid JPEG coefficient-change counterparts and 8 Steghide, nsF5, J-UNIWARD and F5 stegos | `auto`, `calibration`, JPEG tools |
 | `input/spatial-color` | 16 PNG RGB covers | all spatial embedding simulators; SRM/SRMQ1/SCRMQ1 |
 | `input/jpeg-color` | 16 JPEG RGB covers | all JPEG embedding simulators; GFR/DCTR |
 | `input/spatial-gray` | 8 grayscale PNG covers (the first 8 of `spatial-color`) | `e4s-predict` and other grayscale models |
@@ -26,8 +26,9 @@ requiring an external MATLAB/Octave implementation.  Use the images under
 simulators.
 
 The stegos in `auto/spatial` (`_lsbm`, `_hill`, `_uniw`) and `auto/jpeg`
-(`_steghide`, `_nsf5`, `_juniw`) were made from the covers of the same name
-with the Aletheia simulators at payload 0.40, so that `auto` has something to
+(`_steghide`, `_nsf5`, `_juniw`, `_f5`) were made from the covers of the same
+name with the Aletheia simulators at payload 0.40 (`_f5` with the real F5 of
+Westfeld, through `f5-sim`, from the quality 75 covers), so that `auto` has something to
 detect for each column.  They are random embeddings, not deterministic.
 
 Fixtures in `input/special`:

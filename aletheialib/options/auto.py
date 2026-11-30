@@ -241,8 +241,8 @@ def auto():
         # (OutGuess saves with quality 75), with or without a message
         mx = 20
         print("")
-        print(' '*mx + "   Steghide      nsF5          J-UNIWARD * ")
-        print('-'*mx + "-------------------------------------------")
+        print(' '*mx + "  F5^    Steghide      nsF5          J-UNIWARD * ")
+        print('-'*mx + "---------------------------------------------------")
         for i in range(len(jpg_files)):
             name = os.path.basename(nn.source_path(jpg_files[i]))
             if len(name)>mx:
@@ -253,8 +253,10 @@ def auto():
             steghide_dci, steghide_pred = dci_si_method(jpg_files[i], "steghide-sim")
             nsf5_dci, nsf5_pred = dci_si_method(jpg_files[i], "nsf5-color-sim")
             juniw_dci, juniw_pred = dci_si_method(jpg_files[i], "j-uniward-color-sim")
+            f5_beta = aletheialib.attacks.calibration_f5_beta(nn.source_path(jpg_files[i]))
 
             print(name, 
+                  _format_line(f5_beta, 7, aletheialib.attacks.CALIBRATION_F5_THRESHOLD, probability=False),
                   _format_line_2(steghide_pred, steghide_dci, 13),
                   _format_line_2(nsf5_pred, nsf5_dci, 13),
                   _format_line_2(juniw_pred, juniw_dci, 13),
@@ -314,6 +316,20 @@ def auto():
                 lsbr_pred = 0
             print(name, _format_line(lsbr_pred, 6, 0, probability=False))
 
+    # GRAYSCALE JPEG (only the F5 calibration, which uses the luminance)
+    gray_jpegs = [f for f in gray_files if aletheialib.utils.is_jpeg_file(f)]
+    if len(gray_jpegs)>0:
+        download_octave_jpeg_toolbox()
+        mx = 20
+        print("")
+        print(' '*mx + "  F5^    (grayscale JPEG images)")
+        print('-'*mx + "--------------------------------")
+        for f in gray_jpegs:
+            name = os.path.basename(f)
+            name = name[:mx-3]+"..." if len(name)>mx else name.ljust(mx, ' ')
+            beta = aletheialib.attacks.calibration_f5_beta(f)
+            print(name, _format_line(beta, 7, aletheialib.attacks.CALIBRATION_F5_THRESHOLD, probability=False))
+
     print("")
     eof_lines = []
     for f in files + gray_files:
@@ -344,10 +360,11 @@ def auto():
     print(" *  Probability of steganographic content using the indicated method")
     print("    (shown at most as 0.9).")
     print("( ) Accuracy (confidence) of the results using the DCI-SI technique.")   
-    print(" ^  In LSBR the estimated payload is shown instead of the probability.")
+    print(" ^  Instead of the probability: in LSBR the estimated payload, and in F5")
+    print("    the calibration beta (modified nonzero AC coefficients, from 0.10).")
     if gray_files:
-        print("    Grayscale images are only checked for LSB replacement (and for data")
-        print("    after the end and metadata): the models are for color images.")
+        print("    Grayscale images are only checked with LSBR (uncompressed) or F5 (JPEG),")
+        print("    and for data after the end and metadata: the models are for color images.")
     print("")
 
 # }}}
