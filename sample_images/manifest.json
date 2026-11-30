@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "purpose": "Small deterministic fixtures for Aletheia command smoke tests; not an evaluation dataset.",
+  "source": {
+    "dataset": "Previously shipped ALASKA2 JPEG test fixtures",
+    "identifiers": ["00084", "00124", "00312", "00420", "00604", "00759", "00833", "00940", "01194", "01294", "01307", "01317", "01530", "01682", "01953", "02260"],
+    "geometry": "512x512 RGB"
+  },
+  "pairs": {
+    "spatial": "LSBR at payload 0.40",
+    "jpeg": "one deterministic nonzero AC coefficient change per image",
+    "dci": "the JPEG stego fixture plus a second deterministic AC change"
+  },
+  "special": {
+    "grayscale.png": "grayscale conversion",
+    "rgba.png": "RGBA image with partial alpha",
+    "metadata.jpg": "JPEG with Artist EXIF tag",
+    "eof-payload.gif": "existing GIF EOF fixture"
+  }
+}
