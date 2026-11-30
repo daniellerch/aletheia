@@ -300,6 +300,9 @@ def main():
     elif sys.argv[1] == "plot-dct-histogram":
         options.tools.plot_dct_histogram()
 
+    elif sys.argv[1] == "bit-planes":
+        options.tools.bit_planes()
+
     elif sys.argv[1] == "eof-check":
         options.tools.eof_check()
 

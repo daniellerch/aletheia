@@ -11,6 +11,7 @@ doc = "\n" \
 "  - rm-alpha:              Opacity of the alpha channel to 255.\n" \
 "  - plot-histogram:        Plot histogram.\n" \
 "  - plot-dct-histogram:    Plot DCT histogram.\n" \
+"  - bit-planes:            Save the bit planes of each channel as images.\n" \
 "  - eof-check:             Detect data after the end of the image.\n" \
 "  - metadata-check:        Detect suspicious metadata and encoder signatures.\n" \
 "  - eof-extract:           Extract the data after EOF.\n" \
@@ -238,6 +239,50 @@ def print_coeffs():
         print()
 
 
+# }}}
+
+# {{{ bit_planes
+def bit_planes():
+
+    if len(sys.argv)!=4:
+        print(sys.argv[0], "bit-planes <image> <output-dir>\n")
+        print("Saves one black and white PNG per channel and bit: <name>_R0.png")
+        print("is bit 0 (the LSB) of the red channel, white where the bit is 1.")
+        print("Grayscale images give <name>_gray0.png ... <name>_gray7.png.")
+        print("")
+        sys.exit(0)
+
+    import numpy as np
+    from PIL import Image
+    from aletheialib.options.structural import _lsb_image_error
+
+    path, output_dir = sys.argv[2], sys.argv[3]
+    if not os.path.isfile(path):
+        print("Please, provide a valid image!\n")
+        sys.exit(1)
+    # Same images as the LSB attacks: the planes of a decompressed JPEG or of
+    # palette indices say nothing about a message hidden in the pixels
+    err = _lsb_image_error(path)
+    if err:
+        print(err)
+        sys.exit(1)
+
+    with Image.open(path) as image:
+        if image.mode in ("L", "LA"):
+            channels = [("gray", np.array(image.convert("L")))]
+        else:
+            rgb = np.array(image.convert("RGB"))
+            channels = [(name, rgb[:,:,i]) for i, name in enumerate("RGB")]
+
+    os.makedirs(output_dir, exist_ok=True)
+    name = os.path.splitext(os.path.basename(path))[0]
+    for label, values in channels:
+        for bit in range(8):
+            plane = (((values >> bit) & 1) * 255).astype(np.uint8)
+            Image.fromarray(plane, "L").save(
+                os.path.join(output_dir, f"{name}_{label}{bit}.png"))
+    print(f"{len(channels)*8} bit planes saved in {output_dir}")
+    sys.exit(0)
 # }}}
 
 # {{{ eof_check

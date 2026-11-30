@@ -12,7 +12,7 @@ test material; their source identifiers are recorded in `manifest.json`.
 | `input/spatial-color` | 16 PNG RGB covers | all spatial embedding simulators; SRM/SRMQ1/SCRMQ1 |
 | `input/jpeg-color` | 16 JPEG RGB covers | all JPEG embedding simulators; GFR/DCTR |
 | `input/spatial-gray` | 8 grayscale PNG covers (the first 8 of `spatial-color`) | `e4s-predict` and other grayscale models |
-| `input/special` | grayscale, RGBA, EXIF, palette, appended-data and metadata fixtures (see below) | format-specific tools (`rm-alpha`, `print-metadata`, `eof-check`, `eof-extract`, `metadata-check`) |
+| `input/special` | grayscale, RGBA, EXIF, palette, appended-data, metadata and bit-plane fixtures (see below) | format-specific tools (`rm-alpha`, `print-metadata`, `eof-check`, `eof-extract`, `metadata-check`, `bit-planes`) |
 | `pairs/spatial` | 16 matching PNG cover/LSBR-stego files | `print-diffs`, `split-sets`, ML smoke runs |
 | `pairs/jpeg` | 16 matching JPEG cover/coefficient-change files | `print-dct-diffs`, `split-sets`, ML smoke runs |
 | `pairs/dci` | 16 matching JPEG cover/stego/double-stego files | `split-sets-dci`, DCI workflows |
@@ -43,6 +43,8 @@ Fixtures in `input/special`:
 | `f5-signature.jpg` | 40-byte message hidden with F5 (Westfeld), password `aletheia` | `metadata-check`: F5 signature |
 | `metadata-comment-zip.jpg` | ZIP stored as JPEG comment | `metadata-check`: hidden data indication |
 | `metadata-text-base64.png` | compressed PNG text chunk with 512 base64 characters | `metadata-check`: suspicious |
+| `lsb-sequential-text.png` | ASCII text (17 KB) hidden sequentially in the LSB of the first 17% of the samples of 00420 (about 90 rows) | `bit-planes`: textured band at the top of bit 0 |
+| `lsb-flat.png` | synthetic image with flat areas (all LSB 0) and a random message in the LSB of the first 40% of the samples | `bit-planes`: noise over a black plane |
 
 Examples:
 
@@ -54,6 +56,7 @@ Examples:
 ./aletheia.py split-sets-dci sample_images/pairs/dci/cover sample_images/pairs/dci/stego sample_images/pairs/dci/double /tmp/aletheia-dci 4 4 0
 ./aletheia.py eof-check sample_images/input/special
 ./aletheia.py metadata-check sample_images/input/special
+./aletheia.py bit-planes sample_images/input/special/lsb-sequential-text.png /tmp/aletheia-planes
 ./aletheia.py brute-force-steghide sample_images/bruteforce/steghide-password.jpg sample_images/bruteforce/passwords.txt
 ./aletheia.py brute-force-f5 sample_images/bruteforce/f5-password.jpg sample_images/bruteforce/passwords.txt
 ./aletheia.py brute-force-generic 'steghide extract -sf sample_images/bruteforce/steghide-password.jpg -xf /tmp/aletheia-output.txt -p <PASSWORD> -f' sample_images/bruteforce/passwords.txt
