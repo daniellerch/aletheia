@@ -36,6 +36,7 @@ Aletheia addresses two main needs. Firstly, it aims to provide specialized analy
 08452_outguess.jpg    [0.9] (0.9)   [0.9] (1.0)   [0.9] (0.5)
 
 Data after the end of the image: none
+Metadata: nothing suspicious
 
  *  Probability of steganographic content using the indicated method
     (shown at most as 0.9).
@@ -66,6 +67,7 @@ $ ./aletheia.py auto sample_images/alaska2
 74648_lsbm.png         0     [0.9] (0.8)    0.3  (0.8)   [0.9] (0.5)
 
 Data after the end of the image: none
+Metadata: nothing suspicious
 
  *  Probability of steganographic content using the indicated method
     (shown at most as 0.9).

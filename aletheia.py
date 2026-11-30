@@ -303,6 +303,9 @@ def main():
     elif sys.argv[1] == "eof-check":
         options.tools.eof_check()
 
+    elif sys.argv[1] == "metadata-check":
+        options.tools.metadata_check()
+
     elif sys.argv[1] == "eof-extract":
         options.tools.eof_extract()
 

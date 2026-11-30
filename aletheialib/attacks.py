@@ -905,6 +905,189 @@ def appended_data(path):
     return {"size": len(data), "offset": end, "kind": _appended_kind(data),
             "camera": _camera_trailer(raw, data)}
 
+# {{{ metadata_findings()
+# StegoScan implements the same check (metadataFindings in app.js): keep the
+# rules, thresholds and messages identical in both.
+METADATA_LARGE = 1024    # bytes of a comment or text chunk considered large
+METADATA_BASE64_RUN = 200 # base64/hex-like characters in a row
+
+_KNOWN_APP_PREFIXES = {
+    0xE0: (b"JFIF\x00", b"JFXX\x00"),
+    0xE1: (b"Exif\x00", b"http://ns.adobe.com/"),
+    0xE2: (b"ICC_PROFILE\x00", b"MPF\x00", b"FPXR\x00", b"urn:iso:std:iso:ts:21496"),
+    0xEB: (b"JP",),
+    0xEC: (b"Ducky",),
+    0xED: (b"Photoshop 3.0\x00", b"Adobe_CM"),
+    0xEE: (b"Adobe",),
+}
+_PNG_KNOWN_CHUNKS = {
+    b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"cHRM", b"gAMA", b"iCCP",
+    b"sBIT", b"sRGB", b"cICP", b"mDCV", b"mDCv", b"cLLI", b"cLLi", b"tEXt",
+    b"zTXt", b"iTXt", b"bKGD", b"hIST", b"pHYs", b"sPLT", b"eXIf", b"tIME",
+    b"acTL", b"fcTL", b"fdAT", b"oFFs", b"pCAL", b"sCAL", b"sTER", b"gIFg",
+    b"gIFx", b"dSIG", b"caBX", b"iDOT", b"vpAg",
+}
+_PNG_SKIPPED_TEXT_KEYS = (b"XML:com.adobe.xmp", b"Raw profile type")
+_GIF_KNOWN_APPS = (b"NETSCAPE2.0", b"ANIMEXTS1.0", b"XMP DataXMP", b"ICCRGBG1012")
+_GD_JPEG_COMMENT = b"CREATOR: gd-jpeg v1.0"
+
+def _longest_base64_run(data):
+    best = run = 0
+    for b in data:
+        if (48 <= b <= 57 or 65 <= b <= 90 or 97 <= b <= 122 or b in (43, 47, 61)):
+            run += 1
+            best = max(best, run)
+        else:
+            run = 0
+    return best
+
+def _embedded_content(data):
+    """ ('danger'|'warn', description) of what a text field carries, or None """
+    for offset, signature, name in APPENDED_SIGNATURES:
+        if data[offset:offset+len(signature)] == signature:
+            return ("danger", name)
+    run = _longest_base64_run(data)
+    if run >= METADATA_BASE64_RUN:
+        return ("warn", f"a base64/hex-like string of {run} characters")
+    head = data[:4096]
+    printable = sum(1 for b in head if 32 <= b < 127 or b in (9, 10, 13) or b >= 128)
+    if len(data) >= 64 and printable < 0.95*len(head):
+        return ("warn", "binary data")
+    return None
+
+def _text_findings(where, data):
+    content = _embedded_content(data)
+    if content:
+        return [(content[0], f"{where} contains {content[1]} ({len(data)} bytes)")]
+    if len(data) > METADATA_LARGE:
+        return [("warn", f"Large {where} ({len(data)} bytes)")]
+    return []
+
+def _jpeg_metadata_findings(raw):
+    findings = []
+    segments = _jpeg_app_segments(raw)
+    for marker, payload in segments:
+        if marker == 0xFE:
+            findings += _text_findings("JPEG comment", payload)
+        elif 0xE0 <= marker <= 0xEF:
+            known = _KNOWN_APP_PREFIXES.get(marker, ())
+            if any(payload.startswith(p) for p in known):
+                continue
+            name = f"APP{marker-0xE0} segment"
+            content = _embedded_content(payload)
+            if content and content[0] == "danger":
+                findings.append(("danger", f"Unknown {name} contains {content[1]} ({len(payload)} bytes)"))
+            elif len(payload) > METADATA_LARGE:
+                findings.append(("warn", f"Unknown {name} ({len(payload)} bytes)"))
+
+    # Layout of the Java encoder of James R. Weeks (F5, Stegosuite): JFIF 1.00, both
+    # quantization tables in one DQT and the four Huffman tables in one DHT.
+    # libjpeg writes each table in its own segment.
+    jfif_100 = any(m == 0xE0 and p[:7] == b"JFIF\x00\x01\x00" for m, p in segments)
+    one_dqt = [len(p) for m, p in segments if m == 0xDB] == [130]
+    one_dht = [len(p) for m, p in segments if m == 0xC4] == [416]
+    if jfif_100 and one_dqt and one_dht:
+        gd_comment = any(m == 0xFE and p.startswith(_GD_JPEG_COMMENT) for m, p in segments)
+        if gd_comment:
+            findings.append(("danger", "F5 signature: gd-jpeg comment written by the Java "
+                                       "encoder of F5, not by gd/libjpeg"))
+        else:
+            findings.append(("warn", "Encoded with the Java encoder of James R. Weeks, "
+                                     "used by F5 and Stegosuite"))
+    return findings
+
+def _png_metadata_findings(raw):
+    import zlib
+    findings = []
+    i = 8
+    while i+12 <= len(raw):
+        length = int.from_bytes(raw[i:i+4], 'big')
+        ctype = raw[i+4:i+8]
+        data = raw[i+8:i+8+length]
+        i += 12+length
+        if ctype == b"IEND":
+            break
+        if ctype in (b"tEXt", b"zTXt", b"iTXt"):
+            key, _, rest = data.partition(b"\x00")
+            if key.startswith(_PNG_SKIPPED_TEXT_KEYS):
+                continue
+            try:
+                if ctype == b"tEXt":
+                    text = rest
+                elif ctype == b"zTXt":
+                    text = zlib.decompress(rest[1:])
+                else:
+                    compressed = rest[0] == 1
+                    text = rest[2:].split(b"\x00", 2)[2]
+                    if compressed:
+                        text = zlib.decompress(text)
+            except Exception:
+                text = rest
+            name = key.decode("latin-1", "replace")
+            findings += _text_findings(f"PNG text chunk '{name}'", text)
+        elif ctype not in _PNG_KNOWN_CHUNKS:
+            name = ctype.decode("latin-1", "replace")
+            content = _embedded_content(data)
+            if content and content[0] == "danger":
+                findings.append(("danger", f"Unknown PNG chunk '{name}' contains {content[1]} ({length} bytes)"))
+            else:
+                findings.append(("warn", f"Unknown PNG chunk '{name}' ({length} bytes)"))
+    return findings
+
+def _gif_metadata_findings(raw):
+    findings = []
+    def sub_blocks(i):
+        data = bytearray()
+        while i < len(raw) and raw[i] != 0:
+            data += raw[i+1:i+1+raw[i]]
+            i += raw[i]+1
+        return bytes(data), i+1
+    i = 13
+    if raw[10] & 0x80:
+        i += 3*2**((raw[10] & 0x07)+1)
+    while i < len(raw):
+        if raw[i] == 0x3B:
+            break
+        if raw[i] == 0x21:
+            label = raw[i+1]
+            if label == 0xFF:
+                app_id = raw[i+3:i+14]
+                data, i = sub_blocks(i+2+1+raw[i+2])
+                if app_id not in _GIF_KNOWN_APPS:
+                    name = app_id.decode("latin-1", "replace")
+                    findings.append(("warn", f"Unknown GIF application extension '{name}' ({len(data)} bytes)"))
+            else:
+                data, i = sub_blocks(i+2)
+                if label == 0xFE:
+                    findings += _text_findings("GIF comment", data)
+        elif raw[i] == 0x2C:
+            flags = raw[i+9]
+            i += 10
+            if flags & 0x80:
+                i += 3*2**((flags & 0x07)+1)
+            _, i = sub_blocks(i+1)
+        else:
+            break
+    return findings
+
+def metadata_findings(path):
+    """ Suspicious metadata and encoder signatures of a JPEG, PNG or GIF
+        image: list of ('danger'|'warn', message), or None when the format
+        is not supported """
+    with open(path, 'rb') as f:
+        raw = f.read()
+    try:
+        if raw[:2] == b"\xFF\xD8":
+            return _jpeg_metadata_findings(raw)
+        if raw[:8] == b"\x89PNG\r\n\x1a\n":
+            return _png_metadata_findings(raw)
+        if raw[:6] in (b"GIF87a", b"GIF89a"):
+            return _gif_metadata_findings(raw)
+    except IndexError:
+        return None
+    return None
+# }}}
+
 def appended_data_message(info):
     """ One line describing the result of appended_data() """
     if info is None:

@@ -12,6 +12,7 @@ doc = "\n" \
 "  - plot-histogram:        Plot histogram.\n" \
 "  - plot-dct-histogram:    Plot DCT histogram.\n" \
 "  - eof-check:             Detect data after the end of the image.\n" \
+"  - metadata-check:        Detect suspicious metadata and encoder signatures.\n" \
 "  - eof-extract:           Extract the data after EOF.\n" \
 "  - print-metadata:        Print Exif metadata.\n" \
 "  - download-external:     Download all the external code (Octave, F5, e4s).\n" \
@@ -266,6 +267,39 @@ def eof_check():
             print(os.path.basename(f)+":", message)
         else:
             print(message)
+    sys.exit(0)
+# }}}
+
+# {{{ metadata_check
+def metadata_check():
+
+    if len(sys.argv)!=3:
+        print(sys.argv[0], "metadata-check <image|dir>\n")
+        print("")
+        sys.exit(0)
+
+    import glob
+    import aletheialib.attacks
+
+    path = sys.argv[2]
+    if os.path.isdir(path):
+        files = sorted(glob.glob(os.path.join(path, '*.*')))
+    elif os.path.isfile(path):
+        files = [path]
+    else:
+        print("Please, provide a valid image or directory!\n")
+        sys.exit(1)
+
+    for f in files:
+        findings = aletheialib.attacks.metadata_findings(f)
+        prefix = os.path.basename(f)+": " if len(files) > 1 else ""
+        if findings is None:
+            print(prefix+"Not checked (only JPEG, PNG and GIF are supported)")
+        elif not findings:
+            print(prefix+"No suspicious metadata")
+        for level, message in findings or []:
+            tag = "Hidden data indication" if level == "danger" else "Suspicious"
+            print(prefix+f"{tag}: {message}")
     sys.exit(0)
 # }}}
 
