@@ -389,7 +389,7 @@ def dci():
     A_files = sorted(glob.glob(os.path.join(A_dir, '*')))
 
     B_dir=tempfile.mkdtemp()
-    print("Preparind the B set ...")
+    print("Preparing the B set ...")
     aletheialib.stegosim.embed_message(fn_sim, A_dir, "0.40", B_dir, 
                                        embed_fn_saving=embed_fn_saving)
 
