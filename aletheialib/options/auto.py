@@ -182,6 +182,7 @@ def auto():
 
 
     import aletheialib.models
+    import aletheialib.attacks
     import aletheialib.octave_interface as O
     from aletheialib.models import dci_si_method
 
@@ -278,6 +279,20 @@ def auto():
                   _format_line_2(uniw_pred, uniw_dci, 13),
                   )
 
+
+    print("")
+    eof_lines = []
+    for f in files:
+        source = nn.source_path(f)
+        info = aletheialib.attacks.appended_data(source)
+        if info and info["size"] > 0:
+            name = os.path.basename(source)
+            eof_lines.append(f"  {name}: {aletheialib.attacks.appended_data_message(info)}")
+    if eof_lines:
+        print("Data after the end of the image:")
+        print("\n".join(eof_lines))
+    else:
+        print("Data after the end of the image: none")
 
     print("")
     print(" *  Probability of steganographic content using the indicated method")

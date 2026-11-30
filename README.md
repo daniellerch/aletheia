@@ -35,6 +35,8 @@ Aletheia addresses two main needs. Firstly, it aims to provide specialized analy
 74006.jpg              0.0  (1.0)    0.3  (0.8)    0.1  (1.0)
 08452_outguess.jpg    [0.9] (0.9)   [0.9] (1.0)   [0.9] (0.5)
 
+Data after the end of the image: none
+
  *  Probability of steganographic content using the indicated method
     (shown at most as 0.9).
 ( ) Accuracy (confidence) of the results using the DCI-SI technique.
@@ -62,6 +64,8 @@ $ ./aletheia.py auto sample_images/alaska2
 36466_steganogan.png   0     [0.9] (0.5)   [0.9] (0.5)   [0.9] (0.5)
 55453_lsbm.png       [0.2]   [0.6] (0.5)   [0.8] (0.5)   [0.6] (0.5)
 74648_lsbm.png         0     [0.9] (0.8)    0.3  (0.8)   [0.9] (0.5)
+
+Data after the end of the image: none
 
  *  Probability of steganographic content using the indicated method
     (shown at most as 0.9).

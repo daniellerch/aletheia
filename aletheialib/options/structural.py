@@ -21,6 +21,8 @@ def _lsb_image_error(path):
         image, or None. A JPEG is rejected: a message hidden in the LSB of
         the pixels does not survive JPEG compression, and the decompressed
         pixels give false positives """
+    if aletheialib.utils.is_palette_image(path):
+        return aletheialib.utils.PALETTE_ERROR[0].upper()+aletheialib.utils.PALETTE_ERROR[1:]
     if not aletheialib.utils.is_valid_image(path):
         return "Please, provide a valid image"
     if aletheialib.utils.is_jpeg_file(path):

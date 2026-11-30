@@ -887,6 +887,10 @@ class NN:
                 print("WARNING: image ignored:", f, ",", type_error)
                 continue
 
+            if utils.is_palette_image(f):
+                print("WARNING: image ignored:", f, ",", utils.PALETTE_ERROR)
+                continue
+
             if not utils.is_8bit_image(f):
                 print("WARNING: image ignored:", f, ", images with more than 8 bits per sample are not supported")
                 continue

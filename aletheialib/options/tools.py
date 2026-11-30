@@ -11,6 +11,7 @@ doc = "\n" \
 "  - rm-alpha:              Opacity of the alpha channel to 255.\n" \
 "  - plot-histogram:        Plot histogram.\n" \
 "  - plot-dct-histogram:    Plot DCT histogram.\n" \
+"  - eof-check:             Detect data after the end of the image.\n" \
 "  - eof-extract:           Extract the data after EOF.\n" \
 "  - print-metadata:        Print Exif metadata.\n" \
 "  - download-external:     Download all the external code (Octave, F5, e4s).\n" \
@@ -236,6 +237,36 @@ def print_coeffs():
         print()
 
 
+# }}}
+
+# {{{ eof_check
+def eof_check():
+
+    if len(sys.argv)!=3:
+        print(sys.argv[0], "eof-check <image|dir>\n")
+        print("")
+        sys.exit(0)
+
+    import glob
+    import aletheialib.attacks
+
+    path = sys.argv[2]
+    if os.path.isdir(path):
+        files = sorted(glob.glob(os.path.join(path, '*.*')))
+    elif os.path.isfile(path):
+        files = [path]
+    else:
+        print("Please, provide a valid image or directory!\n")
+        sys.exit(1)
+
+    for f in files:
+        info = aletheialib.attacks.appended_data(f)
+        message = aletheialib.attacks.appended_data_message(info)
+        if len(files) > 1:
+            print(os.path.basename(f)+":", message)
+        else:
+            print(message)
+    sys.exit(0)
 # }}}
 
 # {{{ eof_extract

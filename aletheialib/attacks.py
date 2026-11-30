@@ -810,4 +810,112 @@ def eof_extract(input_image, output_data):
 
 # }}}
 
+# {{{ appended_data()
+# StegoScan implements the same check (appendedDataResult in app.js): keep the
+# signatures, the text rule and the camera trailers identical in both.
+APPENDED_SIGNATURES = [
+    (0, b"PK\x03\x04", "ZIP archive (or a ZIP-based document)"),
+    (0, b"PK\x05\x06", "ZIP archive (empty)"),
+    (0, b"Rar!\x1a\x07", "RAR archive"),
+    (0, b"7z\xbc\xaf\x27\x1c", "7z archive"),
+    (0, b"\x1f\x8b", "gzip data"),
+    (0, b"BZh", "bzip2 data"),
+    (0, b"\xfd7zXZ\x00", "xz data"),
+    (0, b"%PDF", "PDF document"),
+    (0, b"\x89PNG\r\n\x1a\n", "PNG image"),
+    (0, b"\xff\xd8\xff", "JPEG image"),
+    (0, b"GIF8", "GIF image"),
+    (0, b"\x7fELF", "ELF executable"),
+    (0, b"MZ", "Windows executable"),
+    (0, b"Salted__", "OpenSSL encrypted data"),
+    (0, b"-----BEGIN PGP", "PGP armored data"),
+    (4, b"ftyp", "MP4/MOV video"),
+    (0, b"RIFF", "RIFF data (WAV/AVI/WebP)"),
+    (0, b"ID3", "MP3 audio"),
+    (0, b"OggS", "Ogg data"),
+]
+
+def _appended_kind(data):
+    for offset, signature, name in APPENDED_SIGNATURES:
+        if data[offset:offset+len(signature)] == signature:
+            return name
+    head = data[:4096]
+    printable = sum(1 for b in head if 32 <= b < 127 or b in (9, 10, 13))
+    if printable >= 0.95*len(head):
+        return "text"
+    return "unrecognized binary data (possibly encrypted)"
+
+def _jpeg_app_segments(raw):
+    """ (marker, payload) of the segments before the first SOS """
+    segments = []
+    i = 2
+    while i+4 <= len(raw) and raw[i] == 0xFF:
+        marker = raw[i+1]
+        if marker == 0xFF:
+            i += 1
+            continue
+        if marker in (0xD9, 0xDA):
+            break
+        if marker == 0x01 or 0xD0 <= marker <= 0xD7:
+            i += 2
+            continue
+        length = int.from_bytes(raw[i+2:i+4], 'big')
+        segments.append((marker, raw[i+4:i+2+length]))
+        i += 2+length
+    return segments
+
+_XMP_PREFIXES = (b"http://ns.adobe.com/xap/1.0/\x00",
+                 b"http://ns.adobe.com/xmp/extension/\x00")
+_XMP_CONTAINER_KEYS = (b"MotionPhoto", b"MicroVideo", b"Container:Directory")
+
+def _camera_trailer(raw, data):
+    """ Description of a trailer that cameras and phones add, or None """
+    if data.count(0) == len(data):
+        return "zero padding"
+    if data[-4:] == b"SEFT":
+        return "Samsung metadata trailer (SEF)"
+    if raw[:2] != b"\xFF\xD8":
+        return None
+    segments = _jpeg_app_segments(raw)
+    if data[:3] == b"\xFF\xD8\xFF" and any(m == 0xE2 and p[:4] == b"MPF\x00"
+                                           for m, p in segments):
+        return "additional images of a multi-picture file (MPF), such as a gain map"
+    for m, p in segments:
+        if m == 0xE1 and p.startswith(_XMP_PREFIXES) and \
+           any(k in p for k in _XMP_CONTAINER_KEYS):
+            return "motion photo or gain map declared in the XMP metadata"
+    return None
+
+def appended_data(path):
+    """ Data after the end of a JPEG, PNG or GIF image.
+
+        Returns None when the format is not supported or its end can not be
+        found, otherwise a dict with 'size' (0 when there is nothing),
+        'offset', 'kind' and 'camera' (description of a known camera
+        trailer, or None when it is not one).
+    """
+    with open(path, 'rb') as f:
+        raw = f.read()
+    end = _image_end(raw)
+    if end is None:
+        return None
+    data = raw[end:]
+    if not data:
+        return {"size": 0, "offset": end, "kind": None, "camera": None}
+    return {"size": len(data), "offset": end, "kind": _appended_kind(data),
+            "camera": _camera_trailer(raw, data)}
+
+def appended_data_message(info):
+    """ One line describing the result of appended_data() """
+    if info is None:
+        return "Not checked (only JPEG, PNG and GIF are supported, or the file is corrupted)"
+    if info["size"] == 0:
+        return "No data after the end of the image"
+    if info["camera"]:
+        return (f"{info['size']} bytes after the end of the image: "
+                f"{info['camera']}. Usually added by the camera, not hidden data")
+    return (f"Hidden data found after the end of the image: {info['size']} "
+            f"bytes at offset {info['offset']}, {info['kind']}")
+# }}}
+
 

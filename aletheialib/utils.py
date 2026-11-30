@@ -92,6 +92,18 @@ def image_type_error(path):
         return "it has a JPEG extension but it is not a JPEG image: rename it with its real extension"
     return None
 
+PALETTE_ERROR = ("palette images (GIF, PNG with a palette) are not supported: "
+                 "the pixel-domain methods analyze pixel values, and the "
+                 "message would be in the palette indices")
+
+def is_palette_image(path):
+    """ True if the image stores palette indices instead of pixel values """
+    try:
+        with Image.open(path) as image:
+            return image.mode in ("P", "PA")
+    except Exception:
+        return False
+
 def is_valid_image(path):
 
     try:
@@ -104,6 +116,10 @@ def is_valid_image(path):
     # bits would discard the bits that carry the message
     if _more_than_8_bits(image):
         print("Images with more than 8 bits per sample are not supported:", path)
+        return False
+
+    if image.mode in ("P", "PA"):
+        print("Images with a palette are not supported:", path)
         return False
 
     try:
