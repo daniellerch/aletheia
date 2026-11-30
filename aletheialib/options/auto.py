@@ -43,6 +43,18 @@ def _format_line_2(value1, value2, length):
     # }}}
 
 
+def _is_gray_image(path):
+    """ Valid 8-bit grayscale image (with or without alpha) """
+    from PIL import Image
+    try:
+        with Image.open(path) as image:
+            gray = image.mode in ("L", "LA")
+    except Exception:
+        return False
+    return (gray and aletheialib.utils.is_8bit_image(path)
+            and not aletheialib.utils.image_type_error(path))
+
+
 # {{{ _auto() v1
 def _auto():
 
@@ -195,9 +207,15 @@ def auto():
     else:
         files = [path]
 
+    # Grayscale images: the models are trained on color images and
+    # filter_images rejects them, but the LSB replacement attack and the
+    # appended-data and metadata checks do not depend on color
+    gray_files = [f for f in files if _is_gray_image(f)]
+    files = [f for f in files if f not in gray_files]
+
     nn = aletheialib.models.NN("effnetb0", inference=True)
     files = nn.filter_images(files)
-    if len(files)==0:
+    if len(files)==0 and len(gray_files)==0:
         print("ERROR: please provide valid files")
         sys.exit(1)
 
@@ -280,9 +298,25 @@ def auto():
                   )
 
 
+    # GRAYSCALE (only LSB replacement)
+    gray_bitmaps = [f for f in gray_files if not aletheialib.utils.is_jpeg_file(f)]
+    if len(gray_bitmaps)>0:
+        download_octave_code("WS")
+        mx = 20
+        print("")
+        print(' '*mx + "  LSBR^   (grayscale images)")
+        print('-'*mx + "----------------------------")
+        for f in gray_bitmaps:
+            name = os.path.basename(f)
+            name = name[:mx-3]+"..." if len(name)>mx else name.ljust(mx, ' ')
+            lsbr_pred = O._attack('WS', f, params={"channel":1})["data"][0][0]*2
+            if lsbr_pred < 0.05:
+                lsbr_pred = 0
+            print(name, _format_line(lsbr_pred, 6, 0, probability=False))
+
     print("")
     eof_lines = []
-    for f in files:
+    for f in files + gray_files:
         source = nn.source_path(f)
         info = aletheialib.attacks.appended_data(source)
         if info and info["size"] > 0:
@@ -295,7 +329,7 @@ def auto():
         print("Data after the end of the image: none")
 
     meta_lines = []
-    for f in files:
+    for f in files + gray_files:
         source = nn.source_path(f)
         for level, message in aletheialib.attacks.metadata_findings(source) or []:
             tag = "Hidden data indication" if level == "danger" else "Suspicious"
@@ -311,6 +345,9 @@ def auto():
     print("    (shown at most as 0.9).")
     print("( ) Accuracy (confidence) of the results using the DCI-SI technique.")   
     print(" ^  In LSBR the estimated payload is shown instead of the probability.")
+    if gray_files:
+        print("    Grayscale images are only checked for LSB replacement (and for data")
+        print("    after the end and metadata): the models are for color images.")
     print("")
 
 # }}}
