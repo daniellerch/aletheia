@@ -130,7 +130,7 @@ def split_sets():
 def split_sets_dci():
 
     if len(sys.argv)<9:
-        print(sys.argv[0], "split-sets <cover-dir> <stego-dir> <double-dir> <output-dir> <#valid> <#test> <seed>\n")
+        print(sys.argv[0], "split-sets-dci <cover-dir> <stego-dir> <double-dir> <output-dir> <#valid> <#test> <seed>\n")
         print("  - cover-dir:    Directory containing cover images")
         print("  - stego-dir:    Directory containing stego images")
         print("  - double-dir:   Directory containing double stego images")

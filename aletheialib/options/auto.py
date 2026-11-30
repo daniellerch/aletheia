@@ -13,7 +13,7 @@ from aletheialib.utils import download_octave_jpeg_toolbox
 doc = "\n" \
 "  Automated tools:\n" \
 "  - auto:      Try different steganalysis methods.\n" \
-"  - dci:       Predicts a set of images using DCI evaluation.\n" \
+"  - dci:       Predict a set of images using DCI evaluation.\n" \
 "  - dci-si:    Predict an image using the DCI-SI method."
 
 
@@ -346,17 +346,16 @@ def dci():
         print("ERROR: We need more images from the same actor\n")
         sys.exit(1)
 
-    
+    import shutil
+    import tempfile
+    import aletheialib.stegosim
+    import aletheialib.models
+
     is_jpeg = aletheialib.utils.is_jpeg_file(files[0])
     for f in files:
         if aletheialib.utils.is_jpeg_file(f) != is_jpeg:
             print("ERROR: All images must be of the same type (all JPEG or none):", f, "\n")
             sys.exit(1)
-
-    import shutil
-    import tempfile
-    import aletheialib.stegosim
-    import aletheialib.models
 
     if not aletheialib.stegosim.is_compatible(sys.argv[2], files[0]):
         print("ERROR: Please, provide images compatible with this simulator\n")

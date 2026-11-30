@@ -6,7 +6,7 @@ doc = "\n" \
 "  - hpf:                   High-pass filter.\n" \
 "  - print-diffs:           Differences between two images.\n" \
 "  - print-dct-diffs:       Differences between the DCT coefficients of two JPEG images.\n" \
-"  - print-pixels:          Print a range of píxels.\n" \
+"  - print-pixels:          Print a range of pixels.\n" \
 "  - print-coeffs:          Print a range of JPEG coefficients.\n" \
 "  - rm-alpha:              Opacity of the alpha channel to 255.\n" \
 "  - plot-histogram:        Plot histogram.\n" \
@@ -60,7 +60,7 @@ def print_diffs():
 def print_dct_diffs():
 
     if len(sys.argv)!=4:
-        print(sys.argv[0], "print-dtc-diffs <cover image> <stego image>\n")
+        print(sys.argv[0], "print-dct-diffs <cover image> <stego image>\n")
         print("")
         sys.exit(0)
 
