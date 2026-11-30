@@ -294,6 +294,18 @@ def auto():
     else:
         print("Data after the end of the image: none")
 
+    meta_lines = []
+    for f in files:
+        source = nn.source_path(f)
+        for level, message in aletheialib.attacks.metadata_findings(source) or []:
+            tag = "Hidden data indication" if level == "danger" else "Suspicious"
+            meta_lines.append(f"  {os.path.basename(source)}: {tag}: {message}")
+    if meta_lines:
+        print("Metadata:")
+        print("\n".join(meta_lines))
+    else:
+        print("Metadata: nothing suspicious")
+
     print("")
     print(" *  Probability of steganographic content using the indicated method")
     print("    (shown at most as 0.9).")
