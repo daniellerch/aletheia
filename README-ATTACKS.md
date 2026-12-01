@@ -6,7 +6,7 @@ attack to F5, the double JPEG compression detector and the checks for data
 after the end of the image and in the metadata. The trained models are
 documented in [aletheia-models](aletheia-models/README.md).
 
-All the numbers were measured on 2026-11-30 with the code of this
+All the numbers were measured on 2026-12-01 with the code of this
 repository, with the default thresholds of each command, unless stated
 otherwise. They are a reference, not a guarantee: the results depend on the
 images, and on images different from the ones used here they can be better
@@ -26,11 +26,25 @@ Contents:
 
 ## Image sets
 
+Sets for the structural attacks to LSB replacement, 1000 images each, all
+512x512 and never compressed as JPEG unless stated otherwise:
+
+| Set | Type | Description |
+|-----|------|-------------|
+| BOSSbase | Grayscale | Random sample (seed 0) of BOSSbase 1.01 [[1](#references)] |
+| BOWS2 | Grayscale | Images 1 to 1000 of the BOWS2 originals [[9](#references)] |
+| ALASKA2 TIFF | Grayscale | Images of ALASKA v2 [[3](#references)], TIFF 512 grayscale version |
+| DIV2K | Color | 1000 random non-overlapping crops of the train and validation images of DIV2K [[2](#references)] |
+| ALASKA2 JPEG | Color | Images of ALASKA v2, JPEG 512 color version (several qualities), decoded to PNG |
+| CLIC mobile | Color | 1000 random non-overlapping crops of the mobile train and validation images of CLIC 2020 [[10](#references)] |
+| CLIC professional | Color | The same with the professional images of CLIC 2020 |
+
+The two ALASKA2 sets use different images. Other sets:
+
 | Set | Images | Description |
 |-----|--------|-------------|
-| BOSSbase | 1000 | Random sample (seed 0) of BOSSbase 1.01 [[1](#references)], 512x512 grayscale, never compressed |
-| DIV2K | 200 | Two 512x512 crops (center and top-left) of each of the 100 validation images of DIV2K [[2](#references)], color |
-| ALASKA2 | 500 | Cover images of ALASKA2 [[3](#references)] from the test part of the split used to train the models of Aletheia (not used for training). JPEG with a single compression, quality 75 (168), 90 (170) and 95 (162) |
+| DIV2K-200 | 200 | Two 512x512 crops (center and top-left) of each of the 100 validation images of DIV2K, color (F5 and files) |
+| ALASKA2 | 500 | Cover images of ALASKA2 from the test part of the split used to train the models of Aletheia (not used for training). JPEG with a single compression, quality 75 (168), 90 (170) and 95 (162) |
 
 **Payload.** In LSB replacement and LSB matching, the payload is the
 fraction of pixel values (of each channel) that carry a message bit, chosen
@@ -38,66 +52,133 @@ at random. In F5 it is the number of message bits per nonzero AC DCT
 coefficient, as in `f5-sim`. F5 is the original Java implementation of
 Westfeld.
 
-**Metrics.** *FP* is the percentage of covers reported as stego (false
-positives). *Detection* is the percentage of stego images reported as stego.
-*AUC* is the area under the ROC curve, which does not depend on the
-threshold (0.5 is a random guess, 1 a perfect detector). For color images,
-an image is reported as stego if any channel is, as the commands do.
+**Metrics.** *FP* (false positives): percentage of covers reported as
+stego. In the tables of the structural attacks, *Covers* is the percentage
+of covers reported as cover (100 minus FP) and the other columns the
+percentage of images with a message reported as stego (detection).
 
 
 ## Structural attacks to LSB replacement
 
-Commands `spa`, `rs`, `ws` and `aump`. The thresholds are 0.05 of estimated
-payload for SPA, RS and WS and 3 of statistic for AUMP. The `auto` command
-shows the payload estimated by WS.
+Commands `spa`, `rs`, `ws` and `aump`. The `auto` command shows the payload
+estimated by WS when the verdict finds hidden data.
 
-### Grayscale images (BOSSbase, 1000 covers)
+WS is the weighted stego-image attack with moderated weights [[7, 8](#references)],
+implemented in Python. It leaves out the pixels whose 3x3 neighbourhood
+contains a value of the pairs 0-1 or 254-255: in saturated areas the
+prediction of the pixel is biased and WS overestimates the payload. The
+pairs, not only 0 and 255, are used so that LSB replacement does not change
+which pixels are left out. If less than 5% of the pixels remain, the
+estimate is 0. AUMP [[11](#references)] skips the blocks with saturated
+pixels.
 
-| Attack | FP | LSBR 0.05 | LSBR 0.10 | LSBR 0.20 | LSBR 0.40 | LSBM 0.40 |
-|--------|----|-----------|-----------|-----------|-----------|-----------|
-| SPA    | 6.3% | 58.0% (AUC 0.932) | 98.9% (0.979) | 100% (0.999) | 100% (1.000) | 9.7% (0.538) |
-| RS     | 3.2% | 42.2% (0.952) | 99.1% (0.986) | 100% (0.999) | 100% (1.000) | 7.6% (0.528) |
-| WS     | 1.8% | 65.4% (0.978) | 99.3% (0.995) | 100% (1.000) | 100% (1.000) | 6.2% (0.552) |
-| AUMP   | 2.3% | 85.2% (0.966) | 97.3% (0.991) | 99.5% (0.998) | 100% (1.000) | 1.2% (0.507) |
+**Verdict** (`ws`, `spa`, `rs`, `ws-score`, `auto`): the payload estimates of
+the attack (WS in `auto`), confirmed by the AUMP statistic:
 
-The four attacks detect LSB replacement from a payload of 0.10 with
-almost no errors. LSB matching is not detected (AUC close to 0.5), as
-expected: these attacks are specific to LSB replacement.
+- Grayscale: hidden data if the estimate is at least 0.035 and the AUMP
+  statistic at least 1.5, or if the estimate is at least 0.08.
+- Color: hidden data if the estimates of the three channels are at least
+  0.02, or one of them is at least 0.30, and the AUMP statistic of some
+  channel is at least 0.
+- No verdict if any estimate is -0.10 or lower: the image does not fit the
+  model of the attack.
 
-Threshold that gives 5% of false positives on these covers, and detection
-with it: SPA 0.056 (LSBR 0.05: 40%), RS 0.041 (76%), WS 0.025 (98%), AUMP
-1.86 (92%). WS and AUMP are the best attacks for small payloads.
+With an explicit threshold (`ws <image> <threshold>`) the image is reported
+as stego if any channel reaches it. `aump` uses a threshold of 3 on any
+channel.
 
-### Color images (DIV2K, 200 covers)
+### Detection
 
-| Attack | FP | LSBR 0.10 | LSBR 0.40 |
-|--------|----|-----------|-----------|
-| SPA    | **31.0%** | 100% (AUC 0.843) | 100% (0.979) |
-| RS     | **28.0%** | 100% (0.868) | 100% (0.978) |
-| WS     | **17.0%** | 100% (0.943) | 100% (0.995) |
-| AUMP   | 6.0% | 93.5% (0.964) | 99.5% (0.994) |
+Each set has the covers and, for each condition, the same images with a
+message. The first four rows of each set report an image as stego if any
+channel reaches the threshold of the attack (in grayscale there is a single
+channel); the last one is the verdict above. "-": condition not measured on
+that set.
 
-**On these images the default thresholds of SPA, RS and WS give many false
-positives.** The thresholds that give 5% of false positives are much higher
-(SPA 0.291, RS 0.245, WS 0.139, AUMP 3.27), and with them only AUMP still
-detects a payload of 0.10 (SPA 8%, RS 8%, WS 27%, AUMP 92%). Natural color
-photographs, which have been processed (demosaicing, resizing), differ from
-BOSSbase much more than the payload of a small message. AUMP is the most
-robust of the four.
+| Set (images) | Attack | Threshold | Covers | LSBR 0.05 | LSBR 0.10 | LSBR 0.20 | LSBR 0.40 | Sequential 0.10 | Blue 0.10 | Blue 0.40 | LSBM 0.40 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| BOSSbase, grayscale (1000) | SPA | 0.05 | 93.7% | 58.8% | 99.1% | 100% | 100% | 95.3% | - | - | 11.1% |
+| | RS | 0.05 | 96.8% | 43.1% | 99.1% | 100% | 100% | 95.9% | - | - | 8.1% |
+| | WS | 0.05 | 98.5% | 65.6% | 99.6% | 100% | 100% | 94.2% | - | - | 1.2% |
+| | AUMP | 3 | 97.7% | 85.7% | 96.8% | 99.6% | 100% | 90.9% | - | - | 1.0% |
+| | **Verdict** | grayscale rule | **98.7%** | 92.8% | 99.7% | 100% | 100% | 94.1% | - | - | 1.3% |
+| BOWS2, grayscale (1000) | SPA | 0.05 | 95.6% | 52.1% | 94.3% | 99.2% | 100% | 92.9% | - | - | 9.1% |
+| | RS | 0.05 | 98.2% | 44.0% | 95.0% | 99.2% | 99.9% | 94.9% | - | - | 8.1% |
+| | WS | 0.05 | 98.1% | 48.7% | 98.3% | 100% | 100% | 92.1% | - | - | 1.6% |
+| | AUMP | 3 | 97.5% | 75.6% | 89.9% | 96.2% | 99.6% | 85.2% | - | - | 0.8% |
+| | **Verdict** | grayscale rule | **98.7%** | 82.5% | 97.7% | 100% | 100% | 91.6% | - | - | 1.1% |
+| ALASKA2 TIFF, grayscale (1000) | SPA | 0.05 | 92.1% | 52.5% | 94.3% | 99.2% | 100% | 89.4% | - | - | 7.0% |
+| | RS | 0.05 | 96.8% | 41.0% | 96.8% | 99.4% | 100% | 92.6% | - | - | 3.4% |
+| | WS | 0.05 | 97.8% | 54.3% | 96.0% | 99.0% | 99.9% | 92.0% | - | - | 1.7% |
+| | AUMP | 3 | 98.2% | 61.6% | 81.9% | 95.0% | 98.9% | 77.7% | - | - | 0.8% |
+| | **Verdict** | grayscale rule | **98.5%** | 75.6% | 94.6% | 99.2% | 99.9% | 90.7% | - | - | 1.4% |
+| DIV2K, color (1000) | SPA | 0.05 | 61.1% | 94.8% | 99.9% | 100% | 100% | 98.1% | 99.6% | 100% | 42.5% |
+| | RS | 0.05 | 67.3% | 88.1% | 100% | 100% | 100% | 97.8% | 99.0% | 100% | 35.5% |
+| | WS | 0.05 | 93.0% | 87.6% | 100% | 100% | 100% | 96.1% | 99.3% | 100% | 6.3% |
+| | AUMP | 3 | 94.3% | 79.2% | 92.8% | 98.8% | 99.9% | 86.1% | 84.4% | 98.5% | 3.2% |
+| | **Verdict** | color rule | **98.6%** | 92.8% | 99.2% | 99.9% | 100% | 94.0% | 3.2% | 99.4% | 1.3% |
+| ALASKA2 JPEG, color (1000) | SPA | 0.05 | 65.3% | 94.1% | 99.9% | 100% | 100% | 97.6% | 98.7% | 100% | 34.7% |
+| | RS | 0.05 | 73.0% | 81.9% | 99.8% | 100% | 100% | 98.2% | 99.4% | 100% | 26.9% |
+| | WS | 0.05 | 93.6% | 88.9% | 99.9% | 100% | 100% | 98.2% | 97.6% | 99.9% | 6.4% |
+| | AUMP | 3 | 98.9% | 71.8% | 86.5% | 94.9% | 98.4% | 83.7% | 78.9% | 95.7% | 0.6% |
+| | **Verdict** | color rule | **98.6%** | 86.7% | 95.3% | 98.7% | 99.6% | 93.9% | 3.2% | 96.8% | 1.0% |
+| CLIC mobile, color (1000) | SPA | 0.05 | 58.3% | 96.9% | 100% | 100% | 100% | 98.9% | 99.4% | 100% | 45.1% |
+| | RS | 0.05 | 67.8% | 92.4% | 100% | 100% | 100% | 99.2% | 99.8% | 100% | 37.7% |
+| | WS | 0.05 | 94.9% | 87.6% | 99.8% | 99.8% | 99.8% | 96.8% | 99.2% | 99.7% | 6.5% |
+| | AUMP | 3 | 97.4% | 82.5% | 93.4% | 98.3% | 99.6% | 88.5% | 87.4% | 98.2% | 1.5% |
+| | **Verdict** | color rule | **99.3%** | 94.3% | 99.2% | 99.6% | 99.8% | 95.3% | 2.8% | 99.3% | 0.9% |
+| CLIC professional, color (1000) | SPA | 0.05 | 67.9% | 90.9% | 99.9% | 100% | 100% | 97.5% | 98.8% | 100% | 34.0% |
+| | RS | 0.05 | 73.5% | 81.4% | 99.9% | 100% | 100% | 97.8% | 99.1% | 100% | 29.2% |
+| | WS | 0.05 | 91.3% | 86.8% | 100% | 100% | 100% | 95.3% | 99.2% | 100% | 8.6% |
+| | AUMP | 3 | 93.5% | 77.0% | 93.3% | 98.7% | 99.7% | 87.1% | 85.8% | 98.4% | 3.7% |
+| | **Verdict** | color rule | **99.0%** | 89.4% | 98.6% | 99.6% | 100% | 93.5% | 2.8% | 99.1% | 0.6% |
+
+*Sequential*: the message in the first samples of the image, in raster
+order (R, G, B of each pixel), as tools that hide it from the beginning.
+*Blue*: the message only in the blue channel. The verdict gives no verdict
+on 0.1-1.8% of the covers (counted above as covers).
+
+**On color images a threshold on any channel gives many false positives**,
+up to 42% with SPA and RS and 9% with WS. Natural color photographs, which
+have been processed (demosaicing, resizing, compression), differ from
+BOSSbase much more than the payload of a small message, and the bias of one
+channel is enough for a false positive. The verdict asks for the three
+channels to agree unless one of them is clearly high, and for AUMP to
+confirm: AUMP rejects most of the false positives of WS, so the thresholds
+of WS can be lower than with WS alone. In grayscale, WS alone from 0.08
+detects the large messages that AUMP sees less clearly.
+
+**How the rule was chosen.** For each attack (SPA, RS, WS, AUMP) and for
+combinations (WS and AUMP, WS or AUMP, votes of 2 or 3 of the four
+attacks), the thresholds that detect most of LSBR 0.05, LSBR 0.10 and
+sequential 0.10 (and blue 0.40 in color) with at most 1.5% of false
+positives on each set were searched. In color, no threshold of SPA, RS or
+of the votes reaches 1.5% on all the sets; WS confirmed by AUMP detects
+more than any single attack (LSBR 0.05: 91% on average, WS alone 77%, AUMP
+alone 76%). Choosing the thresholds without one of the sets and measuring
+them on it gives the same rule in 3 of the 4 color sets and in 2 of the 3
+grayscale sets, and close results in the others (at most 2.1% of false
+positives), so the rule is not tuned to these images. A small message in a
+single channel (blue 0.10) is not detected: it is indistinguishable from
+the bias of a cover channel. LSB matching is not detected, as expected:
+these attacks are specific to LSB replacement.
 
 ### Payload estimation
 
-Median estimated payload / mean absolute error, average of the channels:
+Median estimated payload / mean absolute error, average of the channels,
+on BOSSbase:
 
 | Attack | LSBR 0.05 | LSBR 0.10 | LSBR 0.20 | LSBR 0.40 |
 |--------|-----------|-----------|-----------|-----------|
-| SPA    | 0.053 / 0.017 | 0.102 / 0.016 | 0.202 / 0.015 | 0.402 / 0.014 |
-| RS     | 0.048 / 0.013 | 0.095 / 0.014 | 0.191 / 0.017 | 0.388 / 0.020 |
-| WS     | 0.054 / 0.012 | 0.106 / 0.016 | 0.208 / 0.023 | 0.408 / 0.031 |
-| AUMP   | 0.048 / 0.012 | 0.096 / 0.015 | 0.192 / 0.022 | 0.379 / 0.038 |
+| SPA    | 0.053 / 0.017 | 0.102 / 0.016 | 0.203 / 0.015 | 0.402 / 0.013 |
+| RS     | 0.048 / 0.013 | 0.095 / 0.014 | 0.191 / 0.017 | 0.387 / 0.019 |
+| WS     | 0.054 / 0.012 | 0.106 / 0.014 | 0.207 / 0.021 | 0.404 / 0.028 |
+| AUMP   | 0.048 / 0.012 | 0.097 / 0.015 | 0.192 / 0.022 | 0.378 / 0.038 |
 
-(BOSSbase. On DIV2K the errors are about twice as large, and AUMP
-underestimates the payload 0.40 by about 14%: median 0.345.)
+On the color sets WS is the most accurate: mean absolute error 0.008-0.013
+with LSBR 0.05, against 0.037-0.058 of SPA and 0.028-0.100 of RS. AUMP
+underestimates large payloads (median 0.34 for 0.40).
+
 
 ## Calibration attack to F5
 
@@ -118,17 +199,17 @@ the image.
 | F5 keeping the quality of the cover (as `f5-sim`), payload 0.10 / 0.20 / 0.40 | 27.7% / 73.3% / 95.3% |
 | F5 on the decoded cover, with its default quality 80, payload 0.10 / 0.20 / 0.40 | 20.7% / 68.7% / 97.3% |
 
-200 DIV2K crops (never compressed as JPEG), compressed by F5 with its
+DIV2K-200 (never compressed as JPEG), compressed by F5 with its
 default quality 80:
 
 | Images | Reported as F5 |
 |--------|----------------|
 | Covers compressed with quality 80, no message | 11.5% |
-| F5, payload 0.10 / 0.20 / 0.40 | 28.4% / 68.0% / 93.0% |
+| F5, payload 0.10 / 0.20 / 0.40 | 28.5% / 68.3% / 93.0% |
 
 On these images the false positives are higher than on ALASKA2, and the
 calibration finds a double compression that does not exist in about a third
-of them (without the correction: FP 15.0%, detection 39.3% / 80.5% /
+of them (without the correction: FP 15.0%, detection 39.5% / 80.9% /
 99.5%).
 
 Without the double compression correction, the covers recompressed with
@@ -194,11 +275,10 @@ Commands `eof-check` and `metadata-check` (also run by `auto`).
 | Images | Checked | Data after the end | Metadata: hidden data indications | Metadata: suspicious |
 |--------|---------|--------------------|-----------------------------------|----------------------|
 | ALASKA2 (JPEG) | 500 | 0 | 0 | 0 |
-| DIV2K (PNG) | 200 | 0 | 0 | 0 |
-| Images of an Ubuntu system (JPEG, PNG, GIF) | 46717 | 1 | 0 | 9 |
+| DIV2K-200 (PNG) | 200 | 0 | 0 | 0 |
+| Images of an Ubuntu system, `/usr/share` (JPEG, PNG, GIF) | 17192 | 0 | 0 | 9 |
 
-The positives on the system images are not hidden data: a single `\r`
-byte after a PNG (reported as hidden text), four PNG diagrams of draw.io,
+The positives on the system images are not hidden data: four PNG diagrams of draw.io,
 which store the diagram in an `mxfile` text chunk, four PNG files with an
 unknown `caNv` chunk and a texture of GIMP with a binary JPEG comment.
 Both commands are exact by construction for the cases they look for (a
@@ -219,20 +299,25 @@ photos) that `eof-check` reports as added by the camera.
 
 The scripts are in [testing/attacks](testing/attacks): `prepare.py` builds
 the image sets, `experiments.py` runs the attacks and `analyze.py` prints the
-tables of this page. They need BOSSbase 1.01, `DIV2K_valid_HR.zip`, the
-external code of Aletheia (`./aletheia.py download-external`), Java and the
-`v0.3` tag of the repository (`git fetch --tags`), from which the ALASKA2
-images are taken:
+tables of this page. They need BOSSbase 1.01, the first part of the BOWS2
+originals (`bows2-1g.tar.gz`), `DIV2K_valid_HR.zip` and
+`DIV2K_train_HR.zip`, the CLIC 2020 mobile and professional zips (train and
+valid), the external code of Aletheia (`./aletheia.py download-external`),
+Java and the `v0.3` tag of the repository (`git fetch --tags`), from which
+the ALASKA2 JPEG covers are taken. The ALASKA v2 images are downloaded by
+`prepare.py`:
 
 ```bash
-BOSSBASE_DIR=/path/BOSSbase_1.01 DIV2K_ZIP=/path/DIV2K_valid_HR.zip \
+BOSSBASE_DIR=/path/BOSSbase_1.01 BOWS2_TGZ=/path/bows2-1g.tar.gz \
+DIV2K_ZIP=/path/DIV2K_valid_HR.zip DIV2K_TRAIN_ZIP=/path/DIV2K_train_HR.zip \
+CLIC_DIR=/path/CLIC ALASKA_DIR=/path/ALASKA_v2 \
 SYSTEM_IMAGES=/usr/share testing/attacks/run.sh
 ```
 
 The results are written to `/tmp/aletheia-attacks-eval` (`ATTACKS_EVAL_DIR`).
-With 10 workers (`WORKERS`) it takes several hours. The random embeddings
-use fixed seeds, but F5 and the system images depend on the machine, so
-those numbers can change slightly.
+With 14 workers (`WORKERS`) it takes about a day. The image selections and
+the random embeddings use fixed seeds, but F5 and the system images depend
+on the machine, so those numbers can change slightly.
 
 
 ## References
@@ -250,7 +335,7 @@ those numbers can change slightly.
    Research on Steganalysis with Realistic Images. IEEE International
    Workshop on Information Forensics and Security (WIFS), 2020. Images:
    [ALASKA2 Image Steganalysis](https://www.kaggle.com/c/alaska2-image-steganalysis)
-   (Kaggle).
+   (Kaggle) and [ALASKA v2](https://alaska.utt.fr/).
 
 4. J. Lukáš and J. Fridrich. Estimation of Primary Quantization Matrix in
    Double Compressed JPEG Images. Digital Forensic Research Workshop
@@ -261,3 +346,24 @@ those numbers can change slightly.
 
 6. J. Fridrich, M. Goljan and D. Hogea. Steganalysis of JPEG Images:
    Breaking the F5 Algorithm. Information Hiding (IH), LNCS 2578, 2002.
+
+7. J. Fridrich and M. Goljan. On Estimation of Secret Message Length in
+   LSB Steganography in Spatial Domain. Security, Steganography, and
+   Watermarking of Multimedia Contents VI, Proc. SPIE 5306, 2004.
+
+8. A. D. Ker and R. Böhme. Revisiting Weighted Stego-Image Steganalysis.
+   Security, Forensics, Steganography, and Watermarking of Multimedia
+   Contents X, Proc. SPIE 6819, 2008.
+
+9. P. Bas and T. Furon. BOWS-2 (Break Our Watermarking System, 2nd
+   edition), 2007-2008. Images: originals in PGM, distributed by
+   [A. Westfeld](http://dud.inf.tu-dresden.de/~westfeld/rsp/).
+
+10. G. Toderici, L. Theis, N. Johnston, E. Agustsson, F. Mentzer, J. Ballé,
+    W. Shi and R. Timofte. Workshop and Challenge on Learned Image
+    Compression (CLIC 2020). CVPR Workshops, 2020. Images:
+    [CLIC](https://www.compression.cc/).
+
+11. L. Fillatre. Adaptive Steganalysis of Least Significant Bit Replacement
+    in Grayscale Natural Images. IEEE Transactions on Signal Processing,
+    60(2), 2012.

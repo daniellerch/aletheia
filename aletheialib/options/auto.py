@@ -43,6 +43,28 @@ def _format_line_2(value1, value2, length):
     # }}}
 
 
+def _lsbr_cell(path, length):
+    """ LSBR column: WS payload estimate when aletheialib.attacks.lsbr_decision()
+        (WS confirmed by AUMP) finds hidden data, 0 otherwise and '-' when the estimate is not reliable """
+    import aletheialib.attacks
+    from imageio import imread
+    I = np.asarray(imread(path))
+    if I.ndim == 3 and I.shape[2] in [1, 2]:
+        I = I[:,:,0]
+    payloads, aump_stats = aletheialib.attacks.lsbr_estimates(I)
+    decision = aletheialib.attacks.lsbr_decision(payloads, aump_stats)
+    if decision == "unreliable":
+        return "-".center(length, ' ')
+    if decision == "cover":
+        return "0".center(length, ' ')
+    # Spread over the three channels: their mean; in one channel: that one
+    if min(payloads) >= aletheialib.attacks.LSBR_ALL_THRESHOLD:
+        value = float(np.mean(payloads))
+    else:
+        value = max(payloads)
+    return ("["+str(round(value, 2))+"]").center(length, ' ')
+
+
 def _is_gray_image(path):
     """ Valid 8-bit grayscale image (with or without alpha) """
     from PIL import Image
@@ -267,7 +289,6 @@ def auto():
     # BITMAP
     if len(bitmap_files)>0:
 
-        download_octave_code("WS")
         download_octave_code("S_UNIWARD_COLOR")
         download_octave_code("HILL_COLOR")
         mx = 20
@@ -281,19 +302,12 @@ def auto():
             else:
                 name = name.ljust(mx, ' ')
  
-            # Same rule as the ws command: payload (2*beta) of the channel
-            # with the highest estimate, shown from 0.05
-            beta = max(O._attack('WS', bitmap_files[i], params={"channel":c})["data"][0][0]
-                       for c in (1, 2, 3))
-            lsbr_pred = beta*2
-            if lsbr_pred < 0.05:
-                lsbr_pred = 0
             lsbm_dci, lsbm_pred = dci_si_method(bitmap_files[i], "lsbm-sim")
             hill_dci, hill_pred = dci_si_method(bitmap_files[i], "hill-color-sim")
             uniw_dci, uniw_pred = dci_si_method(bitmap_files[i], "s-uniward-color-sim")
 
             print(name, 
-                  _format_line(lsbr_pred, 6, 0, probability=False),
+                  _lsbr_cell(bitmap_files[i], 6),
                   _format_line_2(lsbm_pred, lsbm_dci, 13),
                   _format_line_2(hill_pred, hill_dci, 13),
                   _format_line_2(uniw_pred, uniw_dci, 13),
@@ -303,7 +317,6 @@ def auto():
     # GRAYSCALE (only LSB replacement)
     gray_bitmaps = [f for f in gray_files if not aletheialib.utils.is_jpeg_file(f)]
     if len(gray_bitmaps)>0:
-        download_octave_code("WS")
         mx = 20
         print("")
         print(' '*mx + "  LSBR^   (grayscale images)")
@@ -311,10 +324,7 @@ def auto():
         for f in gray_bitmaps:
             name = os.path.basename(f)
             name = name[:mx-3]+"..." if len(name)>mx else name.ljust(mx, ' ')
-            lsbr_pred = O._attack('WS', f, params={"channel":1})["data"][0][0]*2
-            if lsbr_pred < 0.05:
-                lsbr_pred = 0
-            print(name, _format_line(lsbr_pred, 6, 0, probability=False))
+            print(name, _lsbr_cell(f, 6))
 
     # GRAYSCALE JPEG (only the F5 calibration, which uses the luminance)
     gray_jpegs = [f for f in gray_files if aletheialib.utils.is_jpeg_file(f)]
@@ -360,8 +370,9 @@ def auto():
     print(" *  Probability of steganographic content using the indicated method")
     print("    (shown at most as 0.9).")
     print("( ) Accuracy (confidence) of the results using the DCI-SI technique.")   
-    print(" ^  Instead of the probability: in LSBR the estimated payload, and in F5")
-    print("    the calibration beta (modified nonzero AC coefficients, from 0.10).")
+    print(" ^  Instead of the probability: in LSBR the estimated payload (WS; '-' if")
+    print("    the image does not fit the attack), and in F5 the calibration beta")
+    print("    (modified nonzero AC coefficients, from 0.10).")
     if gray_files:
         print("    Grayscale images are only checked with LSBR (uncompressed) or F5 (JPEG),")
         print("    and for data after the end and metadata: the models are for color images.")

@@ -48,8 +48,9 @@ Metadata:
  *  Probability of steganographic content using the indicated method
     (shown at most as 0.9).
 ( ) Accuracy (confidence) of the results using the DCI-SI technique.
- ^  Instead of the probability: in LSBR the estimated payload, and in F5
-    the calibration beta (modified nonzero AC coefficients, from 0.10).
+ ^  Instead of the probability: in LSBR the estimated payload (WS; '-' if
+    the image does not fit the attack), and in F5 the calibration beta
+    (modified nonzero AC coefficients, from 0.10).
 
 
 ```
@@ -61,24 +62,24 @@ $ ./aletheia.py auto sample_images/auto/spatial
 
                       LSBR^   LSBM          HILL          UNIWARD *
 --------------------------------------------------------------------
-00759_uniw.png       [0.2]    0.0  (1.0)   [0.7] (0.8)   [0.9] (0.9)
-00084_lsbr.png       [0.4]   [0.9] (0.9)   [0.9] (0.5)   [0.9] (1.0)
-00084_cover.png        0      0.0  (1.0)    0.1  (0.9)    0.1  (0.8)
-00420_cover.png        0      0.0  (0.9)    0.0  (1.0)    0.0  (1.0)
-00420_lsbr.png       [0.4]   [0.9] (0.9)   [0.9] (0.7)   [0.9] (0.6)
-00124_lsbr.png       [0.4]   [0.9] (1.0)   [0.9] (0.5)   [0.9] (0.8)
-00124_cover.png        0      0.0  (1.0)    0.0  (1.0)    0.0  (0.9)
-00084_lsbm.png       [0.1]   [0.9] (1.0)   [0.9] (0.5)   [0.9] (0.9)
-00759_cover.png      [0.2]    0.0  (1.0)    0.1  (1.0)    0.2  (0.9)
-00124_lsbm.png         0     [0.9] (1.0)   [0.9] (0.5)   [0.9] (1.0)
-00604_uniw.png         0      0.0  (1.0)   [0.9] (0.6)   [0.9] (0.7)
-00604_cover.png        0      0.0  (1.0)    0.0  (1.0)    0.0  (0.8)
-00604_lsbr.png       [0.4]   [0.9] (0.9)   [0.9] (0.5)   [0.9] (0.5)
-00312_hill.png         0      0.4  (0.8)   [0.9] (1.0)   [0.9] (0.5)
+00759_uniw.png         0      0.0  (1.0)   [0.7] (0.8)   [0.9] (0.9)
+00084_lsbr.png       [0.36]  [0.9] (1.0)   [0.9] (0.5)   [0.9] (1.0)
+00084_cover.png        0      0.0  (1.0)    0.1  (0.9)    0.1  (0.7)
+00420_cover.png        0      0.0  (1.0)    0.0  (1.0)    0.0  (1.0)
+00420_lsbr.png       [0.39]  [0.9] (0.9)   [0.9] (0.7)   [0.9] (0.6)
+00124_lsbr.png       [0.39]  [0.9] (1.0)   [0.9] (0.5)   [0.9] (0.9)
+00124_cover.png        0      0.0  (1.0)    0.0  (1.0)    0.0  (1.0)
+00084_lsbm.png         0     [0.9] (1.0)   [0.9] (0.5)   [0.9] (1.0)
+00759_cover.png        0      0.0  (1.0)    0.1  (1.0)    0.2  (0.9)
+00124_lsbm.png         0     [0.9] (1.0)   [0.9] (0.5)   [0.9] (0.9)
+00604_uniw.png         0      0.0  (1.0)   [0.9] (0.7)   [0.9] (0.7)
+00604_cover.png        0      0.0  (1.0)    0.0  (1.0)    0.0  (0.7)
+00604_lsbr.png       [0.38]  [0.9] (1.0)   [0.9] (0.5)   [0.9] (0.5)
+00312_hill.png         0      0.4  (0.9)   [0.9] (1.0)   [0.9] (0.5)
 00312_cover.png        0      0.0  (1.0)    0.0  (1.0)    0.0  (1.0)
-00312_lsbr.png       [0.5]   [0.9] (1.0)   [0.9] (0.5)   [0.9] (1.0)
-00420_hill.png         0      0.2  (0.7)   [0.9] (1.0)   [0.9] (0.6)
-00759_lsbr.png       [0.5]   [0.9] (1.0)   [0.9] (0.9)   [0.9] (0.7)
+00312_lsbr.png       [0.48]  [0.9] (1.0)   [0.9] (0.5)   [0.9] (1.0)
+00420_hill.png         0      0.2  (0.9)   [0.9] (1.0)   [0.9] (0.6)
+00759_lsbr.png       [0.38]  [0.9] (1.0)   [0.9] (0.9)   [0.9] (0.7)
 
 Data after the end of the image: none
 Metadata: nothing suspicious
@@ -86,8 +87,9 @@ Metadata: nothing suspicious
  *  Probability of steganographic content using the indicated method
     (shown at most as 0.9).
 ( ) Accuracy (confidence) of the results using the DCI-SI technique.
- ^  Instead of the probability: in LSBR the estimated payload, and in F5
-    the calibration beta (modified nonzero AC coefficients, from 0.10).
+ ^  Instead of the probability: in LSBR the estimated payload (WS; '-' if
+    the image does not fit the attack), and in F5 the calibration beta
+    (modified nonzero AC coefficients, from 0.10).
     To inspect the bit planes of an uncompressed image:
     ./aletheia.py bit-planes <image> <output-dir>
 

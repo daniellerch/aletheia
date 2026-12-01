@@ -133,6 +133,89 @@ def spa_image(image, channel=0):
 # }}}
 
 
+# -- WS --
+
+# {{{ ws_image()
+def _local_variance(X):
+    """ Variance of each 3x3 window (E[X^2] - E[X]^2), for the inner pixels """
+    s = ndimage.uniform_filter(X, 3)
+    s2 = ndimage.uniform_filter(X*X, 3)
+    return (s2 - s*s)[1:-1, 1:-1]
+
+def ws_image(X):
+    """ Weighted Stego-image payload estimate (2*beta) of one channel, with the
+        moderated weights of Ker & Böhme (Revisiting Weighted Stego-Image
+        Steganalysis, SPIE 2008).
+
+        Pixels whose 3x3 neighbourhood contains a value of the pairs 0-1 or
+        254-255 are left out: in saturated areas the cover prediction is
+        biased and the estimate of clean images can reach 0.4. The pairs,
+        and not 0 and 255, keep the same pixels with and without embedding.
+    """
+    S = np.asarray(X, dtype=float)
+    if S.shape[0] < 3 or S.shape[1] < 3:
+        return 0.0
+    Sbar = S + 1 - 2*np.mod(S, 2)
+    w = 1/(5 + _local_variance(S))
+    saturated = (ndimage.maximum_filter(S, 3) >= 254) | (ndimage.minimum_filter(S, 3) <= 1)
+    keep = ~saturated[1:-1, 1:-1]
+    if keep.mean() < 0.05:
+        return 0.0
+    w = w*keep
+    w = w/w.sum()
+    C = S[1:-1, 1:-1]
+    X_hat = 0.25*(-S[:-2, :-2] - S[2:, :-2] - S[2:, 2:] - S[:-2, 2:]
+                  + 2*(S[1:-1, :-2] + S[1:-1, 2:] + S[:-2, 1:-1] + S[2:, 1:-1]))
+    return float(2*np.sum(w*(C - X_hat)*(C - Sbar[1:-1, 1:-1])))
+# }}}
+
+# {{{ lsbr_decision()
+# Verdict of LSB replacement (README-ATTACKS.md): the WS payload estimates,
+# confirmed by the AUMP statistic, which rejects most of the false positives
+# of WS and so allows lower WS thresholds. With one channel, WS from
+# LSBR_THRESHOLD and AUMP from LSBR_AUMP_GRAY, or WS alone from
+# LSBR_GRAY_WS_ALONE (large messages). With three, WS in all of them
+# from LSBR_ALL_THRESHOLD (tools usually spread the message over R, G and B)
+# or in one from LSBR_ONE_THRESHOLD (a message in a single channel), and AUMP
+# from LSBR_AUMP_COLOR in some channel. Chosen for at most 1.5% of false
+# positives on each set of 1000 covers (BOSSbase, BOWS2, ALASKA2, DIV2K,
+# CLIC). A clearly negative WS estimate means that the image does not fit the
+# model of the attack, so there is no verdict. An AUMP statistic that cannot
+# be computed (NaN, all the blocks saturated) counts as 0.
+LSBR_THRESHOLD = 0.035
+LSBR_AUMP_GRAY = 1.5
+LSBR_GRAY_WS_ALONE = 0.08
+LSBR_ALL_THRESHOLD = 0.02
+LSBR_ONE_THRESHOLD = 0.3
+LSBR_AUMP_COLOR = 0
+LSBR_NEGATIVE = -0.1
+
+def lsbr_estimates(I):
+    """ WS payload estimates and AUMP statistics of each channel of a gray
+        (HxW) or color (HxWx3) image """
+    I = np.asarray(I)
+    planes = [I] if I.ndim == 2 else [I[:,:,c] for c in range(3)]
+    payloads = [ws_image(X) for X in planes]
+    aump_stats = [aump_image(X)[0] for X in planes]
+    return payloads, aump_stats
+
+def lsbr_decision(payloads, aump_stats):
+    """ 'stego', 'cover' or 'unreliable' for the WS estimates and AUMP
+        statistics of one channel (grayscale) or of the three color channels """
+    payloads = list(payloads)
+    aump = max(0.0 if np.isnan(a) else a for a in aump_stats)
+    if min(payloads) <= LSBR_NEGATIVE:
+        return "unreliable"
+    if len(payloads) == 1:
+        found = ((payloads[0] >= LSBR_THRESHOLD and aump >= LSBR_AUMP_GRAY)
+                 or payloads[0] >= LSBR_GRAY_WS_ALONE)
+    else:
+        found = ((min(payloads) >= LSBR_ALL_THRESHOLD or max(payloads) >= LSBR_ONE_THRESHOLD)
+                 and aump >= LSBR_AUMP_COLOR)
+    return "stego" if found else "cover"
+# }}}
+
+
 # -- AUMP --
 
 # {{{ aump_image()
@@ -149,7 +232,7 @@ def aump_image(X, m=16, d=5):
         AUMP.m, with two changes: only the columns that fit in blocks of m
         pixels are used, and blocks with saturated pixels (0 or 255) are
         skipped, since the polynomial model does not hold where the image is
-        clipped.
+        clipped. If all the blocks are skipped it returns NaN.
 
         Returns (statistic, payload). The statistic is the detector output.
         The payload is the same weighted sum normalized by the weights, as in
@@ -172,7 +255,7 @@ def aump_image(X, m=16, d=5):
 
     keep = ~np.any((Y == 0) | (Y == 255), axis=0)
     if not np.any(keep):
-        raise ValueError("all AUMP blocks have saturated pixels")
+        return float("nan"), float("nan")   # nothing to analyze
     Y, Ypred, sig2 = Y[:, keep], Ypred[:, keep], sig2[keep]
 
     Kn = Y.shape[1]

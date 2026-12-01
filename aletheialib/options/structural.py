@@ -54,6 +54,53 @@ def _read_planes(path):
 
 
 
+# {{{ _print_lsbr()
+def _print_lsbr(payloads, threshold=None, color_note=None, aump_stats=None):
+    """ Prints the payload estimates of an LSB replacement attack and its
+        verdict: any channel from `threshold` when one is given, otherwise
+        aletheialib.attacks.lsbr_decision() with the AUMP statistics """
+    import aletheialib.attacks
+    labels = ["R", "G", "B"] if len(payloads) == 3 else [""]
+    print("Estimated payload:", ", ".join(
+        (l+" " if l else "")+str(round(v, 3)) for l, v in zip(labels, payloads)))
+    if threshold is not None:
+        found = [l for l, v in zip(labels, payloads) if v >= threshold]
+        if not found:
+            print("No hidden data found")
+        elif labels == [""]:
+            print("Hidden data found")
+        else:
+            print("Hidden data found in channel", ", ".join(found))
+        return
+    decision = aletheialib.attacks.lsbr_decision(payloads, aump_stats)
+    if decision == "unreliable":
+        print("No verdict: negative estimate, the image does not fit the model of the attack")
+    elif decision == "stego":
+        print("Hidden data found")
+    else:
+        print("No hidden data found")
+    if color_note and len(payloads) == 3:
+        print(color_note)
+# }}}
+
+def _aump_stats(I, threshold):
+    """ AUMP statistics of each channel, needed by the default verdict """
+    import aletheialib.attacks
+    if threshold is not None:
+        return None
+    planes = [I] if I.ndim == 2 else [I[:,:,c] for c in range(3)]
+    return [aletheialib.attacks.aump_image(X)[0] for X in planes]
+
+def _threshold_arg(i=3):
+    if len(sys.argv) > i:
+        threshold = float(sys.argv[i])
+        print("Using threshold:", threshold, "on any channel")
+        return threshold
+    return None
+
+_SPA_RS_NOTE = ("Note: in color images SPA and RS give many false positives; "
+                "WS is more reliable (see README-ATTACKS.md)")
+
 doc = "\n" \
 "  Structural LSB detectors (Statistical attacks to LSB replacement):\n" \
 "  - spa:           Sample Pairs Analysis.\n" \
@@ -79,33 +126,13 @@ def spa():
         print(err)
         sys.exit(1)
 
-    threshold = 0.05
-    if len(sys.argv) == 4:
-        threshold = float(sys.argv[3])
-    print("Using threshold:", threshold)
-
+    threshold = _threshold_arg()
     I = _read_planes(sys.argv[2])
-    if len(I.shape)==2:
-        bitrate = aletheialib.attacks.spa_image(I, None)
-        if bitrate<threshold:
-            print("No hidden data found")
-        else:
-            print("Hidden data found", round(bitrate,3))
+    if I.ndim == 2:
+        payloads = [aletheialib.attacks.spa_image(I, None)]
     else:
-        bitrate_R = aletheialib.attacks.spa_image(I, 0)
-        bitrate_G = aletheialib.attacks.spa_image(I, 1)
-        bitrate_B = aletheialib.attacks.spa_image(I, 2)
-
-        if bitrate_R<threshold and bitrate_G<threshold and bitrate_B<threshold:
-            print("No hidden data found")
-            sys.exit(0)
-
-        if bitrate_R>=threshold:
-            print("Hidden data found in channel R", round(bitrate_R,3))
-        if bitrate_G>=threshold:
-            print("Hidden data found in channel G", round(bitrate_G,3))
-        if bitrate_B>=threshold:
-            print("Hidden data found in channel B", round(bitrate_B,3))
+        payloads = [aletheialib.attacks.spa_image(I, c) for c in range(3)]
+    _print_lsbr(payloads, threshold, _SPA_RS_NOTE, _aump_stats(I, threshold))
     sys.exit(0)
 # }}}
 
@@ -125,34 +152,14 @@ def rs():
         print(err)
         sys.exit(1)
 
-    threshold=0.05
-    if len(sys.argv) == 4:
-        threshold = float(sys.argv[3])
-    print("Using threshold:", threshold)
-
+    threshold = _threshold_arg()
     I = _read_planes(sys.argv[2])
-    if len(I.shape)==2:
-        bitrate = aletheialib.attacks.rs_image(I, None)
-        if bitrate<threshold:
-            print("No hidden data found")
-        else:
-            print("Hidden data found", bitrate)
+    if I.ndim == 2:
+        payloads = [aletheialib.attacks.rs_image(I, None)]
     else:
-        bitrate_R = aletheialib.attacks.rs_image(I, 0)
-        bitrate_G = aletheialib.attacks.rs_image(I, 1)
-        bitrate_B = aletheialib.attacks.rs_image(I, 2)
-
-        if bitrate_R<threshold and bitrate_G<threshold and bitrate_B<threshold:
-            print("No hidden data found")
-            sys.exit(0)
-
-        if bitrate_R>=threshold:
-            print("Hidden data found in channel R", round(bitrate_R,3))
-        if bitrate_G>=threshold:
-            print("Hidden data found in channel G", round(bitrate_G,3))
-        if bitrate_B>=threshold:
-            print("Hidden data found in channel B", round(bitrate_B,3))
-        sys.exit(0)
+        payloads = [aletheialib.attacks.rs_image(I, c) for c in range(3)]
+    _print_lsbr(payloads, threshold, _SPA_RS_NOTE, _aump_stats(I, threshold))
+    sys.exit(0)
 # }}}
 
 # {{{ ws()
@@ -161,46 +168,20 @@ def ws():
         print(sys.argv[0], "ws <image> [threshold]\n")
         sys.exit(0)
 
-    download_octave_code("WS")
-
     err = _lsb_image_error(sys.argv[2])
     if err:
         print(err)
         sys.exit(1)
 
-    threshold=0.05
-    if len(sys.argv) == 4:
-        threshold = float(sys.argv[3])
-    print("Using threshold:", threshold)
-
-    path = aletheialib.utils.absolute_path(sys.argv[2])
-    im=Image.open(path)
-    if im.mode in ['RGB', 'RGBA', 'RGBX']:
-        beta_R = O._attack('WS', path, params={"channel":1})["data"][0][0]
-        beta_G = O._attack('WS', path, params={"channel":2})["data"][0][0]
-        beta_B = O._attack('WS', path, params={"channel":3})["data"][0][0]
-        alpha_R = beta_R*2
-        alpha_G = beta_G*2
-        alpha_B = beta_B*2
-
-        if alpha_R<threshold and alpha_G<threshold and alpha_B<threshold:
-            print("No hidden data found")
-
-        if alpha_R>=threshold:
-            print("Hidden data found in channel R", round(alpha_R,3))
-        if alpha_G>=threshold:
-            print("Hidden data found in channel G", round(alpha_G,3))
-        if alpha_B>=threshold:
-            print("Hidden data found in channel B", round(alpha_B,3))
-
+    threshold = _threshold_arg()
+    I = _read_planes(sys.argv[2])
+    if threshold is None:
+        payloads, aump_stats = aletheialib.attacks.lsbr_estimates(I)
+    elif I.ndim == 2:
+        payloads, aump_stats = [aletheialib.attacks.ws_image(I)], None
     else:
-        beta = O._attack('WS', path, params={"channel":1})["data"][0][0]
-        alpha = beta*2
-        if alpha>=threshold:
-            print("Hidden data found", round(alpha,3))
-        else:
-            print("No hidden data found")
-
+        payloads, aump_stats = [aletheialib.attacks.ws_image(I[:,:,c]) for c in range(3)], None
+    _print_lsbr(payloads, threshold, aump_stats=aump_stats)
     sys.exit(0)
 # }}}
 
@@ -281,7 +262,9 @@ def aump():
     found = False
     for name, X in planes:
         stat, payload = aletheialib.attacks.aump_image(X)
-        if stat >= threshold:
+        if np.isnan(stat):
+            print("No verdict"+name+": all the blocks have saturated pixels")
+        elif stat >= threshold:
             found = True
             print("Hidden data found"+name+". Estimated payload:", round(payload,3),
                   "(AUMP statistic: "+str(round(stat,3))+")")
@@ -313,7 +296,7 @@ def spa_score():
         print(sys.argv[0], "spa-score <test-cover-dir> <test-stego-dir> [threshold]\n")
         print("     test-cover-dir:    Directory containing cover images")
         print("     test-stego-dir:    Directory containing stego images")
-        print("     threshold:         Threshold for detecting steganographic images (default=0.05)")
+        print("     threshold:         Threshold on any channel (default: the rule of the ws command)")
         print("")
         sys.exit(0)
 
@@ -323,11 +306,7 @@ def spa_score():
     cover_files = _lsb_files(sorted(glob.glob(os.path.join(cover_dir, '*'))))
     stego_files = _lsb_files(sorted(glob.glob(os.path.join(stego_dir, '*'))))
 
-    if len(sys.argv)==5:
-        threshold = float(sys.argv[4])
-    else:
-        threshold = 0.05
-    print("Using threshold", threshold)
+    threshold = _threshold_arg(4)
 
     batch=1000
     n_core = cpu_count()
@@ -365,19 +344,11 @@ def ws_detect(p):
         print("Please, provide a valid image:", f)
         return False
 
-    path = aletheialib.utils.absolute_path(f)
-    im=Image.open(path)
-    if im.mode in ['RGB', 'RGBA', 'RGBX']:
-        beta_R = O._attack('WS', path, params={"channel":1})["data"][0][0]
-        beta_G = O._attack('WS', path, params={"channel":2})["data"][0][0]
-        beta_B = O._attack('WS', path, params={"channel":3})["data"][0][0]
-        alpha = max(beta_R, beta_G, beta_B)*2
-    else:
-        alpha = O._attack('WS', path, params={"channel":1})["data"][0][0]*2
-
-    if alpha<threshold:
-        return False
-    return True
+    I = _read_planes(f)
+    if threshold is not None:
+        planes = [I] if I.ndim == 2 else [I[:,:,c] for c in range(3)]
+        return max(aletheialib.attacks.ws_image(X) for X in planes) >= threshold
+    return aletheialib.attacks.lsbr_decision(*aletheialib.attacks.lsbr_estimates(I)) == "stego"
 
 
 def ws_score():
@@ -386,7 +357,7 @@ def ws_score():
         print(sys.argv[0], "ws-score <test-cover-dir> <test-stego-dir> [threshold]\n")
         print("     test-cover-dir:    Directory containing cover images")
         print("     test-stego-dir:    Directory containing stego images")
-        print("     threshold:         Threshold for detecting steganographic images (default=0.05)")
+        print("     threshold:         Threshold on any channel (default: the rule of the ws command)")
         print("")
         sys.exit(0)
 
@@ -396,11 +367,7 @@ def ws_score():
     cover_files = _lsb_files(sorted(glob.glob(os.path.join(cover_dir, '*'))))
     stego_files = _lsb_files(sorted(glob.glob(os.path.join(stego_dir, '*'))))
 
-    if len(sys.argv)==5:
-        threshold = float(sys.argv[4])
-    else:
-        threshold = 0.05
-    print("Using threshold", threshold)
+    threshold = _threshold_arg(4)
 
 
     batch=1000
