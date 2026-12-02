@@ -1231,3 +1231,213 @@ def appended_data_message(info):
 # }}}
 
 
+
+# {{{ lsb_messages()
+# StegoScan implements the same search (lsbMessages in app.js): keep the
+# layouts, the signatures and the text rule identical in both.
+#
+# Simple LSB tools write the message sequentially from the first pixel. The
+# bits are read in each layout: bits per value (1: bit 0; 2: bits 1-0),
+# channels (R, G, B, RGB, BGR; A, RGBA and BGRA with alpha), pixel order
+# (rows from the top, rows from the bottom as stored in BMP files, or
+# columns) and bit order in the byte (MSB or LSB first; "msb9": MSB first,
+# 8 values per byte and the 9th marks the last byte, as in stepic). The
+# message is a
+# file signature or a text, at the start or after a header of up to
+# LSB_MAX_OFFSET bytes (a length, for example).
+import re
+LSB_SCAN_BYTES = 2048
+LSB_MAX_OFFSET = 8
+LSB_TEXT_MIN = 16
+LSB_TEXT_MIN_NO_SPACES = 32
+LSB_TEXT_SPACES = 2
+LSB_TEXT_DISTINCT = 8
+LSB_TEXT_COMMON = 0.6
+LSB_TEXT_TOP = 0.3
+LSB_TEXT_NON_ASCII = 0.3
+LSB_TEXT_RUN = 3
+LSB_SIGNATURES = [(re.compile(p, re.DOTALL), name) for p, name in [
+    (rb"stegv3", "stegpy data"),
+    (rb"PK\x03\x04", "ZIP archive (or a ZIP-based document)"),
+    (rb"Rar!\x1a\x07", "RAR archive"),
+    (rb"7z\xbc\xaf\x27\x1c", "7z archive"),
+    (rb"\x1f\x8b\x08[\x00-\x1f]", "gzip data"),
+    (rb"BZh[1-9]1AY&SY", "bzip2 data"),
+    (rb"\xfd7zXZ\x00", "xz data"),
+    (rb"%PDF-[12]\.[0-9]", "PDF document"),
+    (rb"\x89PNG\r\n\x1a\n", "PNG image"),
+    (rb"\xff\xd8\xff(\xe0..JFIF\x00|\xe1..Exif\x00|\xdb\x00[\x43\x84\xc5][\x00\x01]|\xee\x00\x0eAdobe|\xe2..ICC_PROFILE|\xfe\x00)", "JPEG image"),
+    (rb"GIF8[79]a", "GIF image"),
+    (rb"\x7fELF[\x01\x02][\x01\x02]\x01", "ELF executable"),
+    (rb"MZ\x90\x00\x03\x00", "Windows executable"),
+    (rb"Salted__", "OpenSSL encrypted data"),
+    (rb"\x00...ftyp[a-zA-Z0-9 ]{4}", "MP4/MOV video"),
+    (rb"RIFF....(WAVE|AVI |WEBP)", "RIFF data (WAV/AVI/WebP)"),
+    (rb"ID3[\x02-\x04]\x00", "MP3 audio"),
+    (rb"OggS\x00", "Ogg data"),
+]]
+
+def _lsb_layouts(channels):
+    names = ["R", "G", "B", "RGB", "BGR"] if channels >= 3 else ["gray"]
+    if channels == 4:
+        names += ["A", "RGBA", "BGRA"]
+    for scan in ["rows", "rows-bottom-up", "columns"]:
+        for name in names:
+            for bits in [1, 2]:
+                for order in ["msb", "lsb"]:
+                    yield f"b{bits},{name},{scan},{order}"
+    if channels >= 3:
+        yield "b1,RGB,rows,msb9"
+
+def lsb_stream(I, layout, max_bytes=None):
+    """ Bytes formed by the LSBs of the image I (HxW or HxWxC) in a layout of
+        _lsb_layouts() """
+    bits, name, scan, order = layout.split(",")
+    bits = int(bits[1:])
+    per_byte = 9 if order == "msb9" else 8
+    if I.ndim == 2:
+        I = I[:,:,None]
+    chans = [0] if name == "gray" else ["RGBA".index(c) for c in name]
+    H, W = I.shape[:2]
+    n = H*W if max_bytes is None else -(-per_byte*max_bytes // (len(chans)*bits))
+    if scan == "columns":
+        X = I[:, :min(W, -(-n // H))].transpose(1, 0, 2)
+    else:
+        X = I[::-1] if scan == "rows-bottom-up" else I
+        X = X[:min(H, -(-n // W))]
+    V = X.reshape(-1, I.shape[2])[:n][:, chans].astype(np.uint16)
+    planes = [(V >> b) & 1 for b in range(bits)]   # bit 0, bit 1
+    if order != "lsb":
+        planes = planes[::-1]
+    B = np.stack(planes, axis=-1).astype(np.uint8).reshape(-1)
+    B = B[:len(B)//per_byte*per_byte].reshape(-1, per_byte)
+    if order == "msb9":
+        last = np.flatnonzero(B[:, 8])
+        B = B[:last[0]+1 if len(last) else len(B), :8]
+    data = np.packbits(B.reshape(-1), bitorder="little" if order == "lsb" else "big").tobytes()
+    return data if max_bytes is None else data[:max_bytes]
+
+def _lsb_text(d, k):
+    """ (bytes, characters) of the UTF-8 text that starts at d[k]. A run of
+        more than LSB_TEXT_RUN equal letters or digits ends it: it is the
+        pattern of a flat area, before or after the message """
+    i, chars, run = k, [], 0
+    while i < len(d):
+        b = d[i]
+        if 32 <= b < 127 or b in (9, 10, 13):
+            l = 1
+        elif 0xC2 <= b <= 0xDF:
+            l = 2
+        elif 0xE0 <= b <= 0xEF:
+            l = 3
+        elif 0xF0 <= b <= 0xF4:
+            l = 4
+        else:
+            break
+        if i+l > len(d) or any(not 0x80 <= c <= 0xBF for c in d[i+1:i+l]):
+            break
+        c = d[i:i+l]
+        run = run+1 if chars and c == chars[-1] and c.isalnum() else 1
+        if run > LSB_TEXT_RUN:
+            del chars[-(run-1):]
+            return i-k-(run-1), chars
+        chars.append(c)
+        i += l
+    return i-k, chars
+
+def _lsb_is_text(chars):
+    """ A message, not a pattern of a flat or synthetic area: long enough
+        (shorter if it has words separated by spaces), varied, mostly ASCII
+        letters, digits and spaces, and without a character repeated too
+        much """
+    n = len(chars)
+    words = sum(1 for c in chars if c == b" ") >= LSB_TEXT_SPACES
+    if n < (LSB_TEXT_MIN if words else LSB_TEXT_MIN_NO_SPACES):
+        return False
+    if len(set(chars)) < LSB_TEXT_DISTINCT:
+        return False
+    if sum(1 for c in chars if len(c) > 1) > LSB_TEXT_NON_ASCII*n:
+        return False
+    common = sum(1 for c in chars if c.isalnum() or c in b" \t\r\n" or len(c) > 1)
+    return common >= LSB_TEXT_COMMON*n and max(chars.count(c) for c in set(chars)) <= LSB_TEXT_TOP*n
+
+def _lsb_find(d):
+    """ (offset, kind) of a message in the bytes d, or None """
+    for k in range(LSB_MAX_OFFSET+1):
+        for pattern, name in LSB_SIGNATURES:
+            if pattern.match(d, k):
+                return k, name
+        if _lsb_is_text(_lsb_text(d, k)[1]):
+            return k, "text"
+    return None
+
+def lsb_messages(I):
+    """ Messages hidden sequentially in the LSBs of the image I: a list of
+        dicts with the layout, the offset and the kind (a file type or
+        "text") """
+    found = []
+    for layout in _lsb_layouts(1 if I.ndim == 2 else I.shape[2]):
+        r = _lsb_find(lsb_stream(I, layout, LSB_SCAN_BYTES))
+        if r:
+            found.append({"layout": layout, "offset": r[0], "kind": r[1]})
+    return found
+
+def lsb_message_data(I, message):
+    """ Data of a message found by lsb_messages(): the text, the image or
+        everything up to the end of the image for other files """
+    d = lsb_stream(I, message["layout"])
+    k = message["offset"]
+    if message["kind"] != "text":
+        for h in range(k, 0, -1):           # binary length before the file
+            for byteorder in ["big", "little"]:
+                n = int.from_bytes(d[k-h:k], byteorder)
+                if 0 < n <= len(d)-k:
+                    return d[k:k+n]
+        if message["kind"] == "stegpy data":   # magic, length, name, data
+            n, name = int.from_bytes(d[k+6:k+10], "big"), d[k+10]
+            return d[k:k+11+name+n]
+        if d[k:k+4] == b"PK\x03\x04":
+            i = d.find(b"PK\x05\x06", k)
+            if i >= 0:
+                return d[k:i+22+int.from_bytes(d[i+20:i+22], "little")]
+        end = _image_end(d[k:])
+        return d[k:k+end] if end else d[k:]
+    length = _lsb_text(d, k)[0]
+    text = d[k:k+length]
+    m = re.match(rb"(\d{1,9}):", text)     # "<bytes>:" prefix (Stegano)
+    if m and int(m.group(1)) <= len(text)-m.end():
+        return text[m.end():m.end()+int(m.group(1))]
+    # Binary length before the text; its last bytes may be printable and
+    # then the text found starts inside the header
+    for j in range(k, k+LSB_MAX_OFFSET+1):
+        for h in range(j, j-k, -1):
+            for byteorder in ["big", "little"]:
+                n = int.from_bytes(d[j-h:j], byteorder)
+                if LSB_TEXT_MIN <= n <= k+length-j:
+                    return d[j:j+n]
+    return text
+
+def lsb_layout_description(layout):
+    """ The layout of _lsb_layouts() in words """
+    bits, name, scan, order = layout.split(",")
+    planes = "bit 0" if bits == "b1" else "bits 1-0"
+    chans = "gray" if name == "gray" else ",".join(name)
+    scans = {"rows": "rows from the top", "rows-bottom-up": "rows from the bottom",
+             "columns": "columns"}
+    orders = {"msb": "MSB first", "lsb": "LSB first",
+              "msb9": "MSB first, 8 values per byte and the 9th marks the end (stepic)"}
+    return f"{planes} of {chans}, {scans[scan]}, {orders[order]}"
+
+def lsb_message_summary(I, message, preview=60):
+    """ One line describing a message found by lsb_messages() """
+    data = lsb_message_data(I, message)
+    where = f"{lsb_layout_description(message['layout'])}; layout {message['layout']}"
+    if message["offset"]:
+        where += f", after a header of {message['offset']} bytes"
+    if message["kind"] != "text":
+        return f"{message['kind']} ({len(data)} bytes; {where})"
+    text = data.decode("utf-8", "replace")
+    shown = text[:preview].replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    more = "..." if len(text) > preview else ""
+    return f"text of {len(text)} characters ({where}): \"{shown}{more}\""
+# }}}

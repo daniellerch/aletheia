@@ -354,6 +354,22 @@ def auto():
     else:
         print("Data after the end of the image: none")
 
+    from aletheialib.options.tools import _lsb_read
+    lsb_lines = []
+    for f in files + gray_files:
+        source = nn.source_path(f)
+        I, err = _lsb_read(source)
+        if err:
+            continue
+        for m in aletheialib.attacks.lsb_messages(I):
+            lsb_lines.append(f"  {os.path.basename(source)}: "
+                             f"{aletheialib.attacks.lsb_message_summary(I, m)}")
+    if lsb_lines:
+        print("Message in the LSBs:")
+        print("\n".join(lsb_lines))
+    elif bitmap_files or gray_bitmaps:
+        print("Message in the LSBs: none")
+
     meta_lines = []
     for f in files + gray_files:
         source = nn.source_path(f)
@@ -379,6 +395,9 @@ def auto():
     if bitmap_files or gray_bitmaps:
         print("    To inspect the bit planes of an uncompressed image:")
         print("    ./aletheia.py bit-planes <image> <output-dir>")
+    if lsb_lines:
+        print("    To save a message found in the LSBs:")
+        print("    ./aletheia.py lsb-extract <image> <output-file>")
     print("")
 
 # }}}

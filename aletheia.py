@@ -315,6 +315,12 @@ def main():
     elif sys.argv[1] == "eof-extract":
         options.tools.eof_extract()
 
+    elif sys.argv[1] == "lsb-check":
+        options.tools.lsb_check()
+
+    elif sys.argv[1] == "lsb-extract":
+        options.tools.lsb_extract()
+
     elif sys.argv[1] == "print-metadata":
         options.tools.print_metadata()
 

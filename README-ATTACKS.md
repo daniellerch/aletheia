@@ -288,6 +288,58 @@ mobile phones, which add data after the image (MPF, gain maps, motion
 photos) that `eof-check` reports as added by the camera.
 
 
+## Messages written sequentially in the LSBs
+
+Command `lsb-check` (also run by `auto`); `lsb-extract` saves the message.
+Simple LSB tools write the message from the first pixel, often after a
+header with its length. `lsb-check` reads the LSBs in each usual layout
+(bit 0 or bits 1-0; channels R, G, B, RGB, BGR, and A, RGBA, BGRA with
+alpha; rows from the top, rows from the bottom as stored in BMP files, or
+columns; MSB or LSB first in the byte; and the format of stepic) and looks
+for a file signature or a text at the start or after a header of up to 8
+bytes. A text needs 16 characters with at least two spaces, or 32 without
+them (base64, hex, keys), at least 8 different characters, at least 60% of
+letters, digits and spaces, at most 30% of non-ASCII characters and no
+character above 30%; a run of more than 3 equal letters or digits (the
+pattern of a flat area) ends it. Finding a message is a proof, not a
+suspicion, and it detects short messages that the structural attacks do
+not see. It does not detect messages in pseudorandom positions (OpenStego,
+OpenPuff, Steghide, the simulations of the previous sections) or encrypted
+without a recognizable header.
+
+| Images | Checked | With a message |
+|--------|---------|----------------|
+| The seven LSB sets: covers | 7000 | 0 |
+| The seven LSB sets: LSBR 0.40 | 7000 | 0 |
+| The seven LSB sets: sequential LSBR 0.10 (random message) | 7000 | 0 |
+| Uncompressed images of an Ubuntu system, `/usr/share` (PNG, BMP, TIFF, PGM, PPM) | 9572 | 0 |
+
+In another 6527 uncompressed images of software repositories the only false
+positive was a synthetic texture used to test the DXT5 decoder of Pillow.
+
+Detection: 15 covers of each LSB set (105) and eight kinds of message, each
+written in a random layout, with no header, a 4-byte big-endian length or a
+3-byte little-endian length.
+
+| Message | Detected | Recovered exactly | Recovered, with extra characters at the end |
+|---------|----------|-------------------|---------------------------------------------|
+| English text (59 characters) | 105/105 | 87/105 | 18/105 |
+| Spanish text (63 characters) | 105/105 | 91/105 | 14/105 |
+| 16 characters (`Attack at dawn!!`) | 105/105 | 88/105 | 17/105 |
+| Credentials (41 characters) | 105/105 | 84/105 | 21/105 |
+| Base64 (40 characters) | 105/105 | 83/105 | 22/105 |
+| Hex (40 characters) | 105/105 | 87/105 | 18/105 |
+| JSON (57 characters) | 105/105 | 94/105 | 11/105 |
+| ZIP file | 105/105 | 105/105 | 0/105 |
+
+Without a length, the text found goes on while the LSBs of the cover that
+follow it look like text, usually a few characters. Real tools: the
+messages (text, and a ZIP file with stego-lsb) of Stegano 3.0.0
+(`lsb.hide`), stepic 0.5.0, stegpy 0.2.0 (2 bits, the default) and
+stego-lsb 1.7.4 (1 and 2 bits, RGB and RGBA) are found and extracted
+exactly.
+
+
 ## Not measured
 
 - `triples`: implemented in Octave, slower; not included.
@@ -298,8 +350,8 @@ photos) that `eof-check` reports as added by the camera.
 ## Reproducing the measurements
 
 The scripts are in [testing/attacks](testing/attacks): `prepare.py` builds
-the image sets, `experiments.py` runs the attacks and `analyze.py` prints the
-tables of this page. They need BOSSbase 1.01, the first part of the BOWS2
+the image sets, `experiments.py` runs the attacks, `analyze.py` prints the
+tables of this page and `lsb_messages.py` those of the messages in the LSBs. They need BOSSbase 1.01, the first part of the BOWS2
 originals (`bows2-1g.tar.gz`), `DIV2K_valid_HR.zip` and
 `DIV2K_train_HR.zip`, the CLIC 2020 mobile and professional zips (train and
 valid), the external code of Aletheia (`./aletheia.py download-external`),

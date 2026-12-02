@@ -82,6 +82,7 @@ $ ./aletheia.py auto sample_images/auto/spatial
 00759_lsbr.png       [0.38]  [0.9] (1.0)   [0.9] (0.9)   [0.9] (0.7)
 
 Data after the end of the image: none
+Message in the LSBs: none
 Metadata: nothing suspicious
 
  *  Probability of steganographic content using the indicated method

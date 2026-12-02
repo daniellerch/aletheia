@@ -16,3 +16,4 @@ cd "$(dirname "$0")"
 python3 prepare.py
 python3 experiments.py
 python3 analyze.py | tee "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval}/results.txt"
+python3 lsb_messages.py | tee -a "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval}/results.txt"

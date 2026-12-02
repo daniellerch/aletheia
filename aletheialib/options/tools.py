@@ -15,6 +15,8 @@ doc = "\n" \
 "  - eof-check:             Detect data after the end of the image.\n" \
 "  - metadata-check:        Detect suspicious metadata and encoder signatures.\n" \
 "  - eof-extract:           Extract the data after EOF.\n" \
+"  - lsb-check:             Detect messages written sequentially in the LSBs.\n" \
+"  - lsb-extract:           Extract a message found by lsb-check.\n" \
 "  - print-metadata:        Print Exif metadata.\n" \
 "  - download-external:     Download all the external code (Octave, F5, e4s).\n" \
 
@@ -362,6 +364,82 @@ def eof_extract():
 
     import aletheialib.attacks
     aletheialib.attacks.eof_extract(sys.argv[2], sys.argv[3])
+    sys.exit(0)
+# }}}
+
+# {{{ lsb_check / lsb_extract
+def _lsb_read(path):
+    """ The image for the LSB message search (alpha kept), or an error """
+    import numpy as np
+    from imageio import imread
+    from aletheialib.options.structural import _lsb_image_error
+    err = _lsb_image_error(path)
+    if err:
+        return None, err
+    I = np.asarray(imread(path))
+    if I.ndim == 3 and I.shape[2] in [1, 2]:
+        I = I[:,:,0]
+    return I, None
+
+def lsb_check():
+
+    if len(sys.argv)!=3:
+        print(sys.argv[0], "lsb-check <image|dir>\n")
+        print("     Looks for a text or a file written from the first pixel in the LSBs,")
+        print("     as simple LSB tools do (Stegano, stepic, stegpy, stego-lsb...).")
+        print("")
+        sys.exit(0)
+
+    import glob
+    import aletheialib.attacks
+
+    path = sys.argv[2]
+    if os.path.isdir(path):
+        files = sorted(glob.glob(os.path.join(path, '*.*')))
+    elif os.path.isfile(path):
+        files = [path]
+    else:
+        print("Please, provide a valid image or directory!\n")
+        sys.exit(1)
+
+    for f in files:
+        prefix = os.path.basename(f)+": " if len(files) > 1 else ""
+        I, err = _lsb_read(f)
+        if err:
+            print(prefix+"Not checked: "+err)
+            continue
+        messages = aletheialib.attacks.lsb_messages(I)
+        if not messages:
+            print(prefix+"No message found in the LSBs")
+        for m in messages:
+            print(prefix+"Hidden data found in the LSBs: "+
+                  aletheialib.attacks.lsb_message_summary(I, m))
+    sys.exit(0)
+
+def lsb_extract():
+
+    if len(sys.argv) not in [4, 5]:
+        print(sys.argv[0], "lsb-extract <input-image> <output-data> [layout]\n")
+        print("     layout: one of those shown by lsb-check (default: the first one)")
+        print("")
+        sys.exit(0)
+
+    import aletheialib.attacks
+
+    I, err = _lsb_read(sys.argv[2])
+    if err:
+        print(err)
+        sys.exit(1)
+    messages = aletheialib.attacks.lsb_messages(I)
+    if len(sys.argv) == 5:
+        messages = [m for m in messages if m["layout"] == sys.argv[4]]
+    if not messages:
+        print("No message found in the LSBs")
+        sys.exit(1)
+    data = aletheialib.attacks.lsb_message_data(I, messages[0])
+    with open(sys.argv[3], "wb") as f:
+        f.write(data)
+    print("Saved to", sys.argv[3]+":", aletheialib.attacks.lsb_message_summary(I, messages[0]))
     sys.exit(0)
 # }}}
 

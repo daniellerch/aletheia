@@ -12,7 +12,7 @@ test material; their source identifiers are recorded in `manifest.json`.
 | `input/spatial-color` | 16 PNG RGB covers | all spatial embedding simulators; SRM/SRMQ1/SCRMQ1 |
 | `input/jpeg-color` | 16 JPEG RGB covers | all JPEG embedding simulators; GFR/DCTR |
 | `input/spatial-gray` | 8 grayscale PNG covers (the first 8 of `spatial-color`) | `e4s-predict` and other grayscale models |
-| `input/special` | grayscale, RGBA, EXIF, palette, appended-data, metadata and bit-plane fixtures (see below) | format-specific tools (`rm-alpha`, `print-metadata`, `eof-check`, `eof-extract`, `metadata-check`, `bit-planes`, `double-compression`) |
+| `input/special` | grayscale, RGBA, EXIF, palette, appended-data, metadata and bit-plane fixtures (see below) | format-specific tools (`rm-alpha`, `print-metadata`, `eof-check`, `eof-extract`, `metadata-check`, `bit-planes`, `lsb-check`, `lsb-extract`, `double-compression`) |
 | `pairs/spatial` | 16 matching PNG cover/LSBR-stego files | `print-diffs`, `split-sets`, ML smoke runs |
 | `pairs/jpeg` | 16 matching JPEG cover/coefficient-change files | `print-dct-diffs`, `split-sets`, ML smoke runs |
 | `pairs/dci` | 16 matching JPEG cover/stego/double-stego files | `split-sets-dci`, DCI workflows |
@@ -45,7 +45,7 @@ Fixtures in `input/special`:
 | `metadata-comment-zip.jpg` | ZIP stored as JPEG comment | `metadata-check`: hidden data indication |
 | `metadata-text-base64.png` | compressed PNG text chunk with 512 base64 characters | `metadata-check`: suspicious |
 | `double-compression.jpg` | JPEG 00124 (quality 75) saved again with quality 90 | `double-compression`: detected, first quality about 75 (also in `eof-mpf.jpg` and `metadata-comment-zip.jpg`, made the same way from 00312) |
-| `lsb-sequential-text.png` | ASCII text (17 KB) hidden sequentially in the LSB of the first 17% of the samples of 00420 (about 90 rows) | `bit-planes`: textured band at the top of bit 0 |
+| `lsb-sequential-text.png` | ASCII text (17 KB) hidden sequentially in the LSB of the first 17% of the samples of 00420 (about 90 rows) | `bit-planes`: textured band at the top of bit 0; `lsb-check` finds the text and `lsb-extract` saves it |
 | `lsb-flat.png` | synthetic image with flat areas (all LSB 0) and a random message in the LSB of the first 40% of the samples | `bit-planes`: noise over a black plane |
 
 Examples:
