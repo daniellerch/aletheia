@@ -107,7 +107,9 @@ doc = "\n" \
 "  - rs:            RS attack.\n" \
 "  - ws:            Weighted Stego Attack.\n" \
 "  - triples:       Triples Attack.\n" \
-"  - aump:          AUMP detector.\n"
+"  - aump:          AUMP detector.\n" \
+"  - spa-score:     Accuracy of SPA on a set of cover and stego images.\n" \
+"  - ws-score:      Accuracy of WS on a set of cover and stego images.\n"
 
 
 
@@ -260,8 +262,10 @@ def aump():
         planes = [(" in channel "+n, I[:,:,c]) for c, n in enumerate("RGB")]
 
     found = False
+    stats = []
     for name, X in planes:
         stat, payload = aletheialib.attacks.aump_image(X)
+        stats.append((name[-1:], stat))
         if np.isnan(stat):
             print("No verdict"+name+": all the blocks have saturated pixels")
         elif stat >= threshold:
@@ -269,136 +273,64 @@ def aump():
             print("Hidden data found"+name+". Estimated payload:", round(payload,3),
                   "(AUMP statistic: "+str(round(stat,3))+")")
     if not found:
-        print("No hidden data found")
+        print("No hidden data found (AUMP statistic: "+", ".join(
+            (l+" " if l else "")+str(round(v, 3)) for l, v in stats if not np.isnan(v))+")")
     sys.exit(0)
 # }}}
 
 
-# {{{ spa_score
+# {{{ spa_score / ws_score
 def spa_detect(p):
     f, threshold = p
     I = _read_planes(f)
-    if len(I.shape)==2:
-        bitrate = aletheialib.attacks.spa_image(I, None)
+    planes = [I] if I.ndim == 2 else [I[:,:,c] for c in range(3)]
+    if I.ndim == 2:
+        payloads = [aletheialib.attacks.spa_image(I, None)]
     else:
-        bitrate_R = aletheialib.attacks.spa_image(I, 0)
-        bitrate_G = aletheialib.attacks.spa_image(I, 1)
-        bitrate_B = aletheialib.attacks.spa_image(I, 2)
-        bitrate = max(bitrate_R, bitrate_G, bitrate_B)
+        payloads = [aletheialib.attacks.spa_image(I, c) for c in range(3)]
+    if threshold is not None:
+        return max(payloads) >= threshold
+    aump_stats = [aletheialib.attacks.aump_image(X)[0] for X in planes]
+    return aletheialib.attacks.lsbr_decision(payloads, aump_stats) == "stego"
 
-    if bitrate < threshold:
-        return False
-    return True
-
-def spa_score():
-
-    if len(sys.argv)<4:
-        print(sys.argv[0], "spa-score <test-cover-dir> <test-stego-dir> [threshold]\n")
-        print("     test-cover-dir:    Directory containing cover images")
-        print("     test-stego-dir:    Directory containing stego images")
-        print("     threshold:         Threshold on any channel (default: the rule of the ws command)")
-        print("")
-        sys.exit(0)
-
-    cover_dir=sys.argv[2]
-    stego_dir=sys.argv[3]
-
-    cover_files = _lsb_files(sorted(glob.glob(os.path.join(cover_dir, '*'))))
-    stego_files = _lsb_files(sorted(glob.glob(os.path.join(stego_dir, '*'))))
-
-    threshold = _threshold_arg(4)
-
-    batch=1000
-    n_core = cpu_count()
-
-    # Process thread pool in batches
-    pred_cover = []
-    for i in range(0, len(cover_files), batch):
-        params_batch = zip(cover_files[i:i+batch], [threshold]*batch)
-        pool = ThreadPool(n_core)
-        pred_cover += pool.map(spa_detect, params_batch)
-        pool.close()
-        pool.terminate()
-        pool.join()
-
-    pred_stego = []
-    for i in range(0, len(stego_files), batch):
-        params_batch = zip(stego_files[i:i+batch], [threshold]*batch)
-        pool = ThreadPool(n_core)
-        pred_stego += pool.map(spa_detect, params_batch)
-        pool.close()
-        pool.terminate()
-        pool.join()
-
-    ok = np.sum(np.array(pred_cover)==0)+np.sum(np.array(pred_stego)==1)
-    score = ok/(len(pred_cover)+len(pred_stego))
-    print("score:", score)
-
-# }}}
-
-# {{{ ws_score
 def ws_detect(p):
     f, threshold = p
-
-    if not aletheialib.utils.is_valid_image(f):
-        print("Please, provide a valid image:", f)
-        return False
-
     I = _read_planes(f)
     if threshold is not None:
         planes = [I] if I.ndim == 2 else [I[:,:,c] for c in range(3)]
         return max(aletheialib.attacks.ws_image(X) for X in planes) >= threshold
     return aletheialib.attacks.lsbr_decision(*aletheialib.attacks.lsbr_estimates(I)) == "stego"
 
-
-def ws_score():
-
+def _score(command, detect):
+    """ Accuracy of an attack on a directory of covers and one of stego
+        images """
     if len(sys.argv)<4:
-        print(sys.argv[0], "ws-score <test-cover-dir> <test-stego-dir> [threshold]\n")
+        print(sys.argv[0], command, "<test-cover-dir> <test-stego-dir> [threshold]\n")
         print("     test-cover-dir:    Directory containing cover images")
         print("     test-stego-dir:    Directory containing stego images")
-        print("     threshold:         Threshold on any channel (default: the rule of the ws command)")
+        print("     threshold:         Threshold on any channel (default: the verdict rule, see README-ATTACKS.md)")
         print("")
         sys.exit(0)
 
-    cover_dir=sys.argv[2]
-    stego_dir=sys.argv[3]
-
-    cover_files = _lsb_files(sorted(glob.glob(os.path.join(cover_dir, '*'))))
-    stego_files = _lsb_files(sorted(glob.glob(os.path.join(stego_dir, '*'))))
-
+    cover_files = _lsb_files(sorted(glob.glob(os.path.join(sys.argv[2], '*'))))
+    stego_files = _lsb_files(sorted(glob.glob(os.path.join(sys.argv[3], '*'))))
     threshold = _threshold_arg(4)
 
+    with ThreadPool(cpu_count()) as pool:
+        pred_cover = np.array(pool.map(detect, [(f, threshold) for f in cover_files]), dtype=bool)
+        pred_stego = np.array(pool.map(detect, [(f, threshold) for f in stego_files]), dtype=bool)
 
-    batch=1000
-    n_core = cpu_count()
+    ok_cover, ok_stego = int(np.sum(~pred_cover)), int(np.sum(pred_stego))
+    if len(pred_cover):
+        print(f"Covers reported as cover: {ok_cover}/{len(pred_cover)} ({ok_cover/len(pred_cover)*100:.1f}%)")
+    if len(pred_stego):
+        print(f"Stego images reported as stego: {ok_stego}/{len(pred_stego)} ({ok_stego/len(pred_stego)*100:.1f}%)")
+    print("score:", (ok_cover+ok_stego)/(len(pred_cover)+len(pred_stego)))
 
-    # Process thread pool in batches
-    pred_cover = []
-    for i in range(0, len(cover_files), batch):
-        params_batch = zip(cover_files[i:i+batch], [threshold]*batch)
-        pool = ThreadPool(n_core)
-        pred_cover += pool.map(ws_detect, params_batch)
-        pool.close()
-        pool.terminate()
-        pool.join()
+def spa_score():
+    _score("spa-score", spa_detect)
 
-    pred_stego = []
-    for i in range(0, len(stego_files), batch):
-        params_batch = zip(stego_files[i:i+batch], [threshold]*batch)
-        pool = ThreadPool(n_core)
-        pred_stego += pool.map(ws_detect, params_batch)
-        pool.close()
-        pool.terminate()
-        pool.join()
-
-    ok = np.sum(np.array(pred_cover)==0)+np.sum(np.array(pred_stego)==1)
-    score = ok/(len(pred_cover)+len(pred_stego))
-    print("score:", score)
-
+def ws_score():
+    _score("ws-score", ws_detect)
 # }}}
-
-
-
-
 
