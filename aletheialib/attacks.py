@@ -1441,3 +1441,316 @@ def lsb_message_summary(I, message, preview=60):
     more = "..." if len(text) > preview else ""
     return f"text of {len(text)} characters ({where}): \"{shown}{more}\""
 # }}}
+
+# {{{ jpeg_compatibility()
+# JPEG compatibility attack. An uncompressed image (PNG, BMP...) made by
+# decompressing a JPEG keeps the trace of the quantization: each 8x8 block
+# of the luminance is exactly the inverse DCT of integer coefficients times
+# the quantization table. Changing even one pixel after the decompression
+# (an LSB message, for example) makes the block incompatible with any JPEG
+# of that table. The attack finds the grid and the table, recompresses
+# each block and checks if the decompressor gives back the same pixels.
+#
+# - J. Fridrich, M. Goljan and R. Du, "Steganalysis based on JPEG
+#   compatibility", Proc. SPIE Multimedia Systems and Applications IV,
+#   vol. 4518, pp. 275-280, 2001.
+# - Z. Fan and R. L. de Queiroz, "Identification of bitmap compression
+#   history: JPEG detection and quantizer estimation", IEEE Transactions on
+#   Image Processing, 12(2), pp. 230-235, 2003.
+# - J. Kodovský and J. Fridrich, "JPEG-compatibility steganalysis using
+#   block-histogram of recompression artifacts", Information Hiding 2012,
+#   LNCS 7692, pp. 78-93.
+# - Independent JPEG Group, jidctint.c and jidctfst.c: the integer inverse
+#   DCTs of libjpeg ("islow", the default of libjpeg and libjpeg-turbo, and
+#   "ifast"), reproduced exactly; the float one is approximated.
+#
+# In color, the luminance computed from the decoded RGB differs from the
+# integer luminance of the decoder by at most 0.5 (the decoder rounds R, G
+# and B), so rounding it gives back the decoder's luminance. Blocks with
+# pixels at 0 or 255 (clipped by the decoder) are not used. The rounding
+# of the coefficients can be ambiguous, so the other rounding of the most
+# doubtful ones is also tried (see _jpeg_check). A message only in the blue channel
+# often does not change the rounded luminance.
+
+JPEG_COMPAT_HISTORY = 0.2       # lattice score to say that the image comes from a JPEG
+JPEG_COMPAT_HISTORY_CUSTOM = 0.5  # the same with a non-standard table, estimated per frequency
+# Incompatible blocks to report hidden data, by decoder: the integer IDCT is
+# reproduced exactly; the float one only approximately and the fast one
+# changes the coefficient estimates more (see README-ATTACKS.md)
+JPEG_COMPAT_THRESHOLD = {"libjpeg integer IDCT": 10, "libjpeg fast integer IDCT": 50,
+                         "float IDCT": 20}
+JPEG_COMPAT_MIN_DECIDABLE = 100
+JPEG_COMPAT_AMBIGUOUS = 0.35
+JPEG_COMPAT_AMBIGUOUS_MAX = 8
+JPEG_COMPAT_SEARCH = 8
+JPEG_COMPAT_REFINE = 2
+JPEG_COMPAT_SEARCH_MAX = 0.5   # fraction of incompatible blocks above which there is no search
+JPEG_COMPAT_CUSTOM_MIN = 10    # coefficients not quantized to 0 to estimate a step
+JPEG_COMPAT_CUSTOM_FIT = 0.8   # their mean cos(2*pi*D/q)...
+JPEG_COMPAT_CUSTOM_MANY = 50   # ...unless there are this many
+JPEG_COMPAT_ZERO = 2           # |coefficient| below which a step can be unknown
+JPEG_COMPAT_CUSTOM_CLOSE = 0.8 # other steps with this fraction of the best score...
+JPEG_COMPAT_CUSTOM_ALTERNATIVES = 2  # ...are also tried, up to this many
+_JPEG_STD_LUMA = np.array([
+    16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55,
+    14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62,
+    18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
+    49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99], float).reshape(8, 8)
+_DCT8 = np.array([[np.sqrt((1 if k == 0 else 2)/8)*np.cos((2*n+1)*k*np.pi/16)
+                   for n in range(8)] for k in range(8)])
+_AC = np.ones((8, 8), bool)
+_AC[0, 0] = False
+
+def ijg_quant_table(quality):
+    """ Luminance table of libjpeg for a quality from 1 to 100 """
+    s = 5000/quality if quality < 50 else 200-2*quality
+    return np.clip(np.floor((_JPEG_STD_LUMA*s+50)/100), 1, 255)
+
+def _blocks8(A, oy=0, ox=0):
+    A = A[oy:, ox:]
+    h, w = A.shape[0]//8*8, A.shape[1]//8*8
+    return A[:h, :w].reshape(h//8, 8, w//8, 8).transpose(0, 2, 1, 3).reshape(-1, 8, 8)
+
+def _dct8(B):
+    return np.einsum("ij,njk,lk->nil", _DCT8, B-128, _DCT8)
+
+def _descale(x, n):
+    return (x + (1 << (n-1))) >> n
+
+def _idct_islow_1d(v, shift):
+    """ One pass of jidctint.c; v: the 8 inputs along the transformed axis """
+    z1 = (v[2]+v[6])*4433                                   # FIX(0.541196100)
+    t2 = z1 - v[6]*15137                                    # FIX(1.847759065)
+    t3 = z1 + v[2]*6270                                     # FIX(0.765366865)
+    t0 = (v[0]+v[4]) << 13
+    t1 = (v[0]-v[4]) << 13
+    t10, t13, t11, t12 = t0+t3, t0-t3, t1+t2, t1-t2
+    o0, o1, o2, o3 = v[7], v[5], v[3], v[1]
+    z1, z2, z3, z4 = o0+o3, o1+o2, o0+o2, o1+o3
+    z5 = (z3+z4)*9633                                       # FIX(1.175875602)
+    o0, o1, o2, o3 = o0*2446, o1*16819, o2*25172, o3*12299
+    z1, z2 = z1*-7373, z2*-20995
+    z3, z4 = z3*-16069 + z5, z4*-3196 + z5
+    o0, o1, o2, o3 = o0+z1+z3, o1+z2+z4, o2+z2+z3, o3+z1+z4
+    return [_descale(t10+o3, shift), _descale(t11+o2, shift), _descale(t12+o1, shift),
+            _descale(t13+o0, shift), _descale(t13-o0, shift), _descale(t12-o1, shift),
+            _descale(t11-o2, shift), _descale(t10-o3, shift)]
+
+def _idct_islow(C, Q):
+    """ Samples (N,8,8) of the coefficients C (N,8,8) and the table Q, as the
+        integer inverse DCT of libjpeg ("islow") """
+    X = (C*Q).astype(np.int64)
+    W = np.stack(_idct_islow_1d([X[:, k, :] for k in range(8)], 11), axis=1)
+    O = np.stack(_idct_islow_1d([W[:, :, k] for k in range(8)], 18), axis=2)
+    return np.clip(O+128, 0, 255)
+
+# Scale factors of the AAN algorithm, 14 bits (jddctmgr.c)
+_AAN_SCALES = np.array([
+    16384, 22725, 21407, 19266, 16384, 12873, 8867, 4520, 22725, 31521, 29692, 26722, 22725, 17855, 12299, 6270,
+    21407, 29692, 27969, 25172, 21407, 16819, 11585, 5906, 19266, 26722, 25172, 22654, 19266, 15137, 10426, 5315,
+    16384, 22725, 21407, 19266, 16384, 12873, 8867, 4520, 12873, 17855, 16819, 15137, 12873, 10114, 6967, 3552,
+    8867, 12299, 11585, 10426, 8867, 6967, 4799, 2446, 4520, 6270, 5906, 5315, 4520, 3552, 2446, 1247],
+    np.int64).reshape(8, 8)
+
+def _idct_ifast_1d(v):
+    """ One pass of jidctfst.c (libjpeg 6b; libjpeg-turbo gives the same) """
+    mul = lambda x, c: (x*c) >> 8
+    t10, t11 = v[0]+v[4], v[0]-v[4]
+    t13 = v[2]+v[6]
+    t12 = mul(v[2]-v[6], 362) - t13                         # FIX(1.414213562)
+    t0, t3, t1, t2 = t10+t13, t10-t13, t11+t12, t11-t12
+    z13, z10, z11, z12 = v[5]+v[3], v[5]-v[3], v[1]+v[7], v[1]-v[7]
+    t7 = z11+z13
+    t11 = mul(z11-z13, 362)
+    z5 = mul(z10+z12, 473)                                  # FIX(1.847759065)
+    t10 = mul(z12, 277) - z5                                # FIX(1.082392200)
+    t12 = mul(z10, -669) + z5                               # FIX(2.613125930)
+    t6 = t12-t7
+    t5 = t11-t6
+    t4 = t10+t5
+    return [t0+t7, t1+t6, t2+t5, t3-t4, t3+t4, t2-t5, t1-t6, t0-t7]
+
+def _idct_ifast(C, Q):
+    """ Samples as the fast integer inverse DCT of libjpeg ("ifast") """
+    q = (np.asarray(Q, np.int64)*_AAN_SCALES + (1 << 11)) >> 12
+    X = C.astype(np.int64)*q
+    W = np.stack(_idct_ifast_1d([X[:, k, :] for k in range(8)]), axis=1)
+    O = np.stack(_idct_ifast_1d([W[:, :, k] for k in range(8)]), axis=2) >> 5
+    return np.clip(O+128, 0, 255)
+
+def _idct_float(C, Q):
+    O = np.einsum("ji,njk,kl->nil", _DCT8, (C*Q).astype(np.float64), _DCT8)
+    return np.clip(np.floor(O+128.5), 0, 255)
+
+_JPEG_DECODERS = {"libjpeg integer IDCT": _idct_islow, "libjpeg fast integer IDCT": _idct_ifast,
+                  "float IDCT": _idct_float}
+
+def _jpeg_luminance(I):
+    """ Integer luminance of the decoder and mask of the pixels not clipped """
+    if I.ndim == 2:
+        return I.astype(np.float64), (I > 0) & (I < 255)
+    X = I[:, :, :3].astype(np.float64)
+    Y = np.round(0.299*X[:,:,0] + 0.587*X[:,:,1] + 0.114*X[:,:,2])
+    return Y, np.all((I[:,:,:3] > 0) & (I[:,:,:3] < 255), axis=2)
+
+def _jpeg_grid_candidates(Y, sample=400, n=4):
+    """ Offsets of the 8x8 grid with most high frequencies near 0, and (0,0) """
+    hf = np.add.outer(np.arange(8), np.arange(8)) >= 8
+    scores = []
+    for oy in range(8):
+        for ox in range(8):
+            B = _blocks8(Y, oy, ox)
+            B = B[np.linspace(0, len(B)-1, min(sample, len(B))).astype(int)]
+            scores.append((np.mean(np.abs(_dct8(B)[:, hf]) < 0.6), oy, ox))
+    best = [(oy, ox) for _, oy, ox in sorted(scores, reverse=True)[:n]]
+    return best if (0, 0) in best else best+[(0, 0)]
+
+def _lattice_score(D, Q, min_count=100):
+    """ Mean of cos(2*pi*D/q) over the AC coefficients not quantized to 0:
+        1 when they are multiples of the table, about 0 if they are not """
+    Q = np.broadcast_to(Q, D.shape)
+    m = (Q >= 2) & (np.abs(D) > Q/2) & _AC
+    return float(np.mean(np.cos(2*np.pi*D[m]/Q[m]))) if m.sum() > min_count else 0.0
+
+def _jpeg_table(D, custom):
+    """ (table, description, score) estimated from the DCT coefficients: the
+        best libjpeg table, or with custom=True a table estimated frequency
+        by frequency """
+    if not custom:
+        scores = [_lattice_score(D, ijg_quant_table(q)) for q in range(30, 101)]
+        q = int(np.argmax(scores))+30
+        return ijg_quant_table(q), f"libjpeg quality {q}", scores[q-30], {}
+    Q = np.ones((8, 8))
+    alternatives = {}
+    for u in range(8):
+        for v in range(8):
+            d = D[:, u, v]
+            best = (-1.0, np.nan)          # step unknown
+            if not np.any(np.abs(d) > JPEG_COMPAT_ZERO):
+                best = (1.0, 2*int(np.ceil(np.abs(d).max()))+2)   # all quantized to 0
+            scored = []
+            for c in range(2, 129):
+                m = np.abs(d) > c/2
+                n = m.sum()
+                if n >= JPEG_COMPAT_CUSTOM_MIN:
+                    s = np.mean(np.cos(2*np.pi*d[m]/c))
+                    if s >= JPEG_COMPAT_CUSTOM_FIT or n >= JPEG_COMPAT_CUSTOM_MANY:
+                        scored.append((s, c))
+                        if s >= best[0]:
+                            best = (s, c)
+            Q[u, v] = best[1]
+            # Steps almost as good, decided later by the compatible blocks
+            close = sorted((x for x in scored if x[1] != best[1] and x[0] >= JPEG_COMPAT_CUSTOM_CLOSE*best[0]),
+                           reverse=True)[:JPEG_COMPAT_CUSTOM_ALTERNATIVES]
+            if close and best[0] > 0:
+                alternatives[(u, v)] = [c for _, c in close]
+    return Q, "non-standard table", _lattice_score(D, np.nan_to_num(Q, nan=1.0)), alternatives
+
+def _jpeg_coefficients(B, D, Q, idct, iterations=JPEG_COMPAT_REFINE):
+    """ Quantized coefficients that the decoder would turn into the blocks B
+        (DCT D), and whether it does: the rounding of D/Q, corrected with the
+        DCT of what the decoder gives back (the fast integer IDCT of libjpeg
+        moves the samples more than the rounding) """
+    C = np.round(D/Q)
+    comp = np.all(idct(C, Q) == B, axis=(1,2))
+    for _ in range(iterations):
+        bad = ~comp
+        if not bad.any():
+            break
+        C[bad] += np.round(_dct8(B[bad]-idct(C[bad], Q)+128)/Q)
+        comp[bad] = np.all(idct(C[bad], Q) == B[bad], axis=(1,2))
+    return C, comp
+
+def _jpeg_check(B, Q, idct):
+    """ (compatible, decidable) per block. In an incompatible block the
+        JPEG_COMPAT_SEARCH coefficients farthest from their rounding are also
+        tried with the other rounding (in smooth blocks the rounding of the
+        pixels moves the low frequencies more than half a step). A block is
+        not decidable with more than JPEG_COMPAT_AMBIGUOUS_MAX coefficients
+        near the middle of two steps, or with a coefficient that is not 0
+        where the step is unknown (NaN in Q). With more than
+        JPEG_COMPAT_SEARCH_MAX of the blocks incompatible (in covers, at most
+        14% before the search) the search is skipped and the count is an
+        upper bound """
+    D = _dct8(B)
+    unknown = np.isnan(Q)
+    Q = np.where(unknown, 2*np.abs(D).max()+2, Q)   # steps not estimated: quantized to 0
+    R = D/Q
+    C, comp = _jpeg_coefficients(B, D, Q, idct)
+    frac = (R-C).reshape(len(B), 64)
+    decid = comp | ((np.abs(frac) > JPEG_COMPAT_AMBIGUOUS).sum(axis=1) <= JPEG_COMPAT_AMBIGUOUS_MAX)
+    decid &= ~np.any(unknown & (np.abs(D) > JPEG_COMPAT_ZERO), axis=(1,2))
+    k = JPEG_COMPAT_SEARCH
+    combos = (np.arange(1, 2**k)[:, None] >> np.arange(k)) & 1
+    if np.mean(~comp) > JPEG_COMPAT_SEARCH_MAX:
+        return comp, decid      # clearly modified: the search would not change the verdict
+    for i in np.flatnonzero(~comp & decid):
+        idx = np.argsort(-np.abs(frac[i]))[:k]
+        Cs = np.repeat(C[i].reshape(1, 64), len(combos), axis=0)
+        Cs[:, idx] += combos*np.sign(frac[i, idx])
+        if np.any(np.all(idct(Cs.reshape(-1, 8, 8), Q) == B[i], axis=(1,2))):
+            comp[i] = True
+    return comp, decid
+
+def jpeg_compatibility(I):
+    """ JPEG compatibility attack on an uncompressed image (HxW or HxWxC).
+        Returns a dict: 'verdict' ("stego", "cover", "no-jpeg" if the image
+        does not come from a JPEG, "quality-too-high" or "too-few-blocks"),
+        'table' (description of the quantization table), 'score' (lattice
+        score), 'grid' (offset), 'decoder', 'blocks' (decidable blocks) and
+        'incompatible' (incompatible blocks) """
+    Y, ok = _jpeg_luminance(I)
+    r = {"verdict": "no-jpeg", "table": None, "score": 0.0, "grid": (0, 0),
+         "decoder": None, "blocks": 0, "incompatible": 0}
+    best = None
+    for oy, ox in _jpeg_grid_candidates(Y):
+        Bo = _blocks8(Y, oy, ox)
+        Bo = Bo[_blocks8(ok.astype(float), oy, ox).min(axis=(1,2)) > 0]
+        if len(Bo) < JPEG_COMPAT_MIN_DECIDABLE:
+            continue
+        D = _dct8(Bo[np.linspace(0, len(Bo)-1, min(1000, len(Bo))).astype(int)])
+        t = _jpeg_table(D, custom=False)
+        if best is None or t[2] > best[1][2]:
+            best = ((oy, ox), t, Bo, D)
+    if best is None:
+        r["verdict"] = "too-few-blocks"
+        return r
+    r["grid"], ijg, B, D = best
+    # The libjpeg table or one estimated per frequency (cameras, other
+    # encoders), and the decoder: those that make more blocks compatible
+    S = B[np.linspace(0, len(B)-1, min(300, len(B))).astype(int)]
+    fits = []
+    DS = _dct8(S)
+    count = lambda Q, idct: _jpeg_coefficients(S, DS, np.where(np.isnan(Q), 1e6, Q), idct)[1].sum()
+    for Q, name, score, alternatives in [ijg, _jpeg_table(_dct8(B), custom=True)]:
+        if score < (JPEG_COMPAT_HISTORY if name.startswith("libjpeg") else JPEG_COMPAT_HISTORY_CUSTOM):
+            continue
+        for dec, idct in _JPEG_DECODERS.items():
+            fits.append((count(Q, idct), score, Q, name, dec, alternatives))
+    if not fits:
+        r["score"] = ijg[2]
+        return r
+    # The most compatible blocks; on a tie, the libjpeg table
+    n, r["score"], Q, r["table"], r["decoder"], alternatives = max(
+        fits, key=lambda f: (f[0], f[3].startswith("libjpeg"), f[1]))
+    idct = _JPEG_DECODERS[r["decoder"]]
+    for (u, v), steps in sorted(alternatives.items()):
+        for c in steps:
+            Qc = Q.copy()
+            Qc[u, v] = c
+            nc = count(Qc, idct)
+            if nc > n:
+                Q, n = Qc, nc
+    if np.nanmin(Q) < 2:
+        r["verdict"] = "quality-too-high"
+        return r
+    comp, decid = _jpeg_check(B, Q, _JPEG_DECODERS[r["decoder"]])
+    r["blocks"], r["incompatible"] = int(decid.sum()), int((~comp & decid).sum())
+    if r["blocks"] < JPEG_COMPAT_MIN_DECIDABLE:
+        r["verdict"] = "too-few-blocks"
+    elif r["incompatible"] >= JPEG_COMPAT_THRESHOLD[r["decoder"]]:
+        r["verdict"] = "stego"
+    else:
+        r["verdict"] = "cover"
+    return r
+# }}}

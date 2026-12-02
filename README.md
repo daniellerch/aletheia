@@ -83,6 +83,25 @@ $ ./aletheia.py auto sample_images/auto/spatial
 
 Data after the end of the image: none
 Message in the LSBs: none
+JPEG compatibility (images that come from a JPEG):
+  00759_uniw.png: Hidden data found: the image comes from a JPEG (libjpeg quality 90), and 2048 of 2775 blocks were modified after the decompression
+  00084_lsbr.png: Hidden data found: the image comes from a JPEG (libjpeg quality 90), and 4015 of 4016 blocks were modified after the decompression
+  00084_cover.png: No hidden data found: the image comes from a JPEG (libjpeg quality 90), and all its blocks are compatible
+  00420_cover.png: No verdict: it comes from a JPEG (libjpeg quality 95), but the quality is too high for the attack
+  00420_lsbr.png: No verdict: it comes from a JPEG (libjpeg quality 95), but the quality is too high for the attack
+  00124_lsbr.png: Hidden data found: the image comes from a JPEG (libjpeg quality 75), and 4096 of 4096 blocks were modified after the decompression
+  00124_cover.png: No hidden data found: the image comes from a JPEG (libjpeg quality 75), and all its blocks are compatible
+  00084_lsbm.png: Hidden data found: the image comes from a JPEG (libjpeg quality 90), and 4014 of 4014 blocks were modified after the decompression
+  00759_cover.png: No hidden data found: the image comes from a JPEG (libjpeg quality 90), and all its blocks are compatible
+  00124_lsbm.png: Hidden data found: the image comes from a JPEG (libjpeg quality 75), and 4095 of 4096 blocks were modified after the decompression
+  00604_uniw.png: Hidden data found: the image comes from a JPEG (libjpeg quality 90), and 2895 of 4001 blocks were modified after the decompression
+  00604_cover.png: No hidden data found: the image comes from a JPEG (libjpeg quality 90), and all its blocks are compatible
+  00604_lsbr.png: Hidden data found: the image comes from a JPEG (libjpeg quality 90), and 4004 of 4004 blocks were modified after the decompression
+  00312_hill.png: Hidden data found: the image comes from a JPEG (libjpeg quality 75), and 2574 of 4081 blocks were modified after the decompression
+  00312_cover.png: No hidden data found: the image comes from a JPEG (libjpeg quality 75), and all its blocks are compatible
+  00312_lsbr.png: Hidden data found: the image comes from a JPEG (libjpeg quality 75), and 4078 of 4080 blocks were modified after the decompression
+  00420_hill.png: No verdict: it comes from a JPEG (libjpeg quality 95), but the quality is too high for the attack
+  00759_lsbr.png: Hidden data found: the image comes from a JPEG (libjpeg quality 90), and 2834 of 2834 blocks were modified after the decompression
 Metadata: nothing suspicious
 
  *  Probability of steganographic content using the indicated method

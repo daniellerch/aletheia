@@ -36,7 +36,7 @@ def embed(I, layout, payload):
     w = [1 << i for i in range(bits)] if order == "lsb" else [1 << (bits-1-i) for i in range(bits)]
     vals = (B*np.array(w)).sum(axis=1).astype(np.uint8)
     X = J.transpose(1, 0, 2) if scan == "columns" else (J[::-1] if scan == "rows-bottom-up" else J)
-    X = np.ascontiguousarray(X)
+    X = np.array(X)
     V = X.reshape(-1, J.shape[2])
     sel = V[:, chans].reshape(-1)
     sel[:len(vals)] = (sel[:len(vals)] & np.uint8(256-(1 << bits))) | vals

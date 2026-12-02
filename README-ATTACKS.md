@@ -340,6 +340,67 @@ stego-lsb 1.7.4 (1 and 2 bits, RGB and RGBA) are found and extracted
 exactly.
 
 
+## JPEG compatibility
+
+Command `jpeg-compatibility` (also run by `auto`). Many PNG or BMP images
+are decompressed JPEG. Each 8x8 block of their luminance is then exactly
+what the decoder gives for some integer coefficients times the quantization
+table, and a pixel changed after the decompression makes its block
+incompatible with any JPEG [12]. The attack finds the 8x8 grid (the image
+can be cropped) and the table (a libjpeg table of quality 30 to 100, or one
+estimated frequency by frequency, as cameras use [13]), recompresses each
+block and checks whether the decoder gives back exactly the same pixels. The
+integer inverse DCTs of libjpeg (`islow`, the default of libjpeg and
+libjpeg-turbo, and `ifast`) are reproduced exactly and the float one
+approximately; the one that explains more blocks is used. In color, the
+luminance computed from the decoded RGB differs from the integer luminance
+of the decoder by at most 0.5, so rounding it gives it back. Blocks with
+clipped pixels (0 or 255) are not used, and when the rounding of a
+coefficient is doubtful the other rounding is also tried. Unlike the
+classifier on block histograms of [14], there is no training: a block is
+compatible or not.
+
+The verdict is "hidden data" from 10 incompatible blocks (20 with the float
+inverse DCT and 50 with the fast integer one, which are not reproduced
+exactly). It detects any change of the pixels after the decompression, also
+LSB matching, HILL or S-UNIWARD and very short messages, but also an edit
+of the image: the result says that the pixels were modified, not by what.
+With qualities of 93 or more the table has steps of 1 and the rounding of
+the coefficients is ambiguous, so there is no verdict; for qualities 99 and
+100 the reverse JPEG compatibility attack [15] would be needed (not
+implemented).
+
+ALASKA2 JPEG decompressed with libjpeg-turbo (the `alaskajpg` LSB set), % of
+images reported as stego:
+
+| Quality | Images | Verdict given | Covers | LSBR 0.05 | LSBR 0.10 | LSBM 0.40 | Sequential 0.10 | Blue 0.10 | Blue 0.40 |
+|---------|--------|---------------|--------|-----------|-----------|-----------|-----------------|-----------|-----------|
+| 85 or less | 390 | 99.5% | 0.0% | 99.5% | 99.5% | 99.5% | 99.2% | 97.2% | 98.2% |
+| 86-92 | 197 | 97.0% | 0.0% | 97.0% | 97.0% | 97.0% | 96.4% | 96.4% | 97.0% |
+| 93-100 | 413 | 0.0% | - | - | - | - | - | - | - |
+
+Most covers have no incompatible block (the maximum was 5). The images
+without a verdict among the 85 or less have their blocks clipped. Blue only
+changes the rounded luminance in part of the pixels.
+
+Other sets (covers / LSBR 0.05):
+
+| Images | From a JPEG | Stego | Decoder found |
+|--------|-------------|-------|---------------|
+| 200 `alaskajpg` cropped by 1-7 rows and columns | 82.5% | 0.0% / 58.5% | integer, grid found in all |
+| 200 ALASKA2 JPEG decompressed with the float inverse DCT | 82.5% | 0.0% / 58.5% | float (at most 14 incompatible blocks in covers) |
+| 200 ALASKA2 JPEG decompressed with the fast integer inverse DCT | 81.0% | 0.0% / 58.5% | fast integer (at most 39) |
+| 200 BOSSbase JPEG with a non-standard table (libjpeg quality 85 times a random factor 0.7-1.3 per frequency) | 100% | 0.0% / 100% | integer (at most 4) |
+| The 6000 covers of the other LSB sets (never JPEG) | 0.08% | 0.08% | - |
+
+The 58.5% are all the images with a verdict (the rest are of quality 93 or
+more, or 100, whose JPEG history cannot be seen). The five images of the
+other sets that come from a JPEG are two photographs of DIV2K and CLIC
+professional (crops 0507 and ugur-gurcuoglu-98840) that were saved as JPEG
+of quality 71 and edited afterwards: the attack is right that the pixels
+were modified. About 1-2 s per image of 512x512.
+
+
 ## Not measured
 
 - `triples`: implemented in Octave, slower; not included.
@@ -351,7 +412,8 @@ exactly.
 
 The scripts are in [testing/attacks](testing/attacks): `prepare.py` builds
 the image sets, `experiments.py` runs the attacks, `analyze.py` prints the
-tables of this page and `lsb_messages.py` those of the messages in the LSBs. They need BOSSbase 1.01, the first part of the BOWS2
+tables of this page, `lsb_messages.py` those of the messages in the LSBs and
+`jpeg_compatibility.py` those of the JPEG compatibility attack (the other decoders need jpeglib). They need BOSSbase 1.01, the first part of the BOWS2
 originals (`bows2-1g.tar.gz`), `DIV2K_valid_HR.zip` and
 `DIV2K_train_HR.zip`, the CLIC 2020 mobile and professional zips (train and
 valid), the external code of Aletheia (`./aletheia.py download-external`),
@@ -419,3 +481,18 @@ on the machine, so those numbers can change slightly.
 11. L. Fillatre. Adaptive Steganalysis of Least Significant Bit Replacement
     in Grayscale Natural Images. IEEE Transactions on Signal Processing,
     60(2), 2012.
+
+12. J. Fridrich, M. Goljan and R. Du. Steganalysis Based on JPEG
+    Compatibility. Multimedia Systems and Applications IV, Proc. SPIE 4518,
+    2001.
+
+13. Z. Fan and R. L. de Queiroz. Identification of Bitmap Compression
+    History: JPEG Detection and Quantizer Estimation. IEEE Transactions on
+    Image Processing, 12(2), 2003.
+
+14. J. Kodovský and J. Fridrich. JPEG-Compatibility Steganalysis Using
+    Block-Histogram of Recompression Artifacts. Information Hiding (IH),
+    LNCS 7692, 2012.
+
+15. J. Butora and J. Fridrich. Reverse JPEG Compatibility Attack. IEEE
+    Transactions on Information Forensics and Security, 15, 2020.

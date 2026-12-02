@@ -80,6 +80,9 @@ def main():
     elif sys.argv[1] == "ws-score":
         options.structural.ws_score()
 
+    elif sys.argv[1] == "jpeg-compatibility":
+        options.structural.jpeg_compatibility()
+
 
     # Calibration attacks
     elif sys.argv[1] == "calibration":

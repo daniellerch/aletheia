@@ -12,7 +12,7 @@ test material; their source identifiers are recorded in `manifest.json`.
 | `input/spatial-color` | 16 PNG RGB covers | all spatial embedding simulators; SRM/SRMQ1/SCRMQ1 |
 | `input/jpeg-color` | 16 JPEG RGB covers | all JPEG embedding simulators; GFR/DCTR |
 | `input/spatial-gray` | 8 grayscale PNG covers (the first 8 of `spatial-color`) | `e4s-predict` and other grayscale models |
-| `input/special` | grayscale, RGBA, EXIF, palette, appended-data, metadata and bit-plane fixtures (see below) | format-specific tools (`rm-alpha`, `print-metadata`, `eof-check`, `eof-extract`, `metadata-check`, `bit-planes`, `lsb-check`, `lsb-extract`, `double-compression`) |
+| `input/special` | grayscale, RGBA, EXIF, palette, appended-data, metadata and bit-plane fixtures (see below) | format-specific tools (`rm-alpha`, `print-metadata`, `eof-check`, `eof-extract`, `metadata-check`, `bit-planes`, `lsb-check`, `lsb-extract`, `jpeg-compatibility`, `double-compression`) |
 | `pairs/spatial` | 16 matching PNG cover/LSBR-stego files | `print-diffs`, `split-sets`, ML smoke runs |
 | `pairs/jpeg` | 16 matching JPEG cover/coefficient-change files | `print-dct-diffs`, `split-sets`, ML smoke runs |
 | `pairs/dci` | 16 matching JPEG cover/stego/double-stego files | `split-sets-dci`, DCI workflows |
@@ -47,6 +47,9 @@ Fixtures in `input/special`:
 | `double-compression.jpg` | JPEG 00124 (quality 75) saved again with quality 90 | `double-compression`: detected, first quality about 75 (also in `eof-mpf.jpg` and `metadata-comment-zip.jpg`, made the same way from 00312) |
 | `lsb-sequential-text.png` | ASCII text (17 KB) hidden sequentially in the LSB of the first 17% of the samples of 00420 (about 90 rows) | `bit-planes`: textured band at the top of bit 0; `lsb-check` finds the text and `lsb-extract` saves it |
 | `lsb-flat.png` | synthetic image with flat areas (all LSB 0) and a random message in the LSB of the first 40% of the samples | `bit-planes`: noise over a black plane |
+| `lsb-short-text.png` | 00124 with a 38-character text in bit 0 of RGB, rows from the top, with a decimal length and `:` before it (as Stegano writes it) | `ws`: nothing found; `lsb-check`: the text; `jpeg-compatibility`: hidden data (the cover comes from a JPEG of quality 75) |
+| `lsb-zip-header.png` | 00312 with a ZIP in bits 1-0 of RGB after a 3-byte little-endian length (as stego-lsb writes it) | `lsb-check`: ZIP; `lsb-extract` recovers it |
+| `jpeg-decoded-lsb.png` | 00759 (a decompressed JPEG of quality 90) with 64 random bytes in bit 0 of RGB from the first pixel | `ws` and `lsb-check`: nothing found; `jpeg-compatibility`: 15 blocks modified after the decompression |
 
 Examples:
 
@@ -60,6 +63,9 @@ Examples:
 ./aletheia.py metadata-check sample_images/input/special
 ./aletheia.py double-compression sample_images/input/special/double-compression.jpg
 ./aletheia.py bit-planes sample_images/input/special/lsb-sequential-text.png /tmp/aletheia-planes
+./aletheia.py lsb-check sample_images/input/special
+./aletheia.py lsb-extract sample_images/input/special/lsb-zip-header.png /tmp/aletheia-message.zip
+./aletheia.py jpeg-compatibility sample_images/input/special/jpeg-decoded-lsb.png
 ./aletheia.py brute-force-steghide sample_images/bruteforce/steghide-password.jpg sample_images/bruteforce/passwords.txt
 ./aletheia.py brute-force-f5 sample_images/bruteforce/f5-password.jpg sample_images/bruteforce/passwords.txt
 ./aletheia.py brute-force-generic 'steghide extract -sf sample_images/bruteforce/steghide-password.jpg -xf /tmp/aletheia-output.txt -p <PASSWORD> -f' sample_images/bruteforce/passwords.txt

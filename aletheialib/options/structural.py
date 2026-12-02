@@ -109,7 +109,10 @@ doc = "\n" \
 "  - triples:       Triples Attack.\n" \
 "  - aump:          AUMP detector.\n" \
 "  - spa-score:     Accuracy of SPA on a set of cover and stego images.\n" \
-"  - ws-score:      Accuracy of WS on a set of cover and stego images.\n"
+"  - ws-score:      Accuracy of WS on a set of cover and stego images.\n" \
+"\n" \
+"  JPEG compatibility (uncompressed images that come from a JPEG):\n" \
+"  - jpeg-compatibility: Detect pixels modified after decompressing a JPEG.\n"
 
 
 
@@ -334,3 +337,50 @@ def ws_score():
     _score("ws-score", ws_detect)
 # }}}
 
+
+# {{{ jpeg_compatibility
+def jpeg_compatibility_message(r):
+    """ One line describing the result of attacks.jpeg_compatibility() """
+    if r["verdict"] == "no-jpeg":
+        return "Not applicable: the image does not come from a JPEG"
+    if r["verdict"] == "quality-too-high":
+        return (f"No verdict: it comes from a JPEG ({r['table']}), but the quality "
+                "is too high for the attack")
+    if r["verdict"] == "too-few-blocks":
+        return "No verdict: too few blocks without clipped pixels"
+    where = f"comes from a JPEG ({r['table']})"
+    if r["grid"] != (0, 0):
+        where += f", grid shifted by {r['grid'][0]} rows and {r['grid'][1]} columns (cropped)"
+    if r["verdict"] == "stego":
+        return (f"Hidden data found: the image {where}, and {r['incompatible']} of "
+                f"{r['blocks']} blocks were modified after the decompression")
+    return f"No hidden data found: the image {where}, and all its blocks are compatible" \
+        if r["incompatible"] == 0 else \
+        f"No hidden data found: the image {where}; {r['incompatible']} of {r['blocks']} blocks incompatible"
+
+def jpeg_compatibility():
+    if len(sys.argv) != 3:
+        print(sys.argv[0], "jpeg-compatibility <image|dir>\n")
+        print("     For uncompressed images (PNG, BMP, TIFF...) made by decompressing a JPEG:")
+        print("     finds the quantization table and the blocks modified afterwards.")
+        print("")
+        sys.exit(0)
+    path = sys.argv[2]
+    if os.path.isdir(path):
+        files = sorted(glob.glob(os.path.join(path, '*.*')))
+    elif os.path.isfile(path):
+        files = [path]
+    else:
+        print("Please, provide a valid image or directory!\n")
+        sys.exit(1)
+    for f in files:
+        prefix = os.path.basename(f)+": " if len(files) > 1 else ""
+        err = _lsb_image_error(f)
+        if err:
+            print(prefix+"Not checked: "+err)
+            continue
+        I = _read_planes(f)
+        r = aletheialib.attacks.jpeg_compatibility(I)
+        print(prefix+jpeg_compatibility_message(r))
+    sys.exit(0)
+# }}}

@@ -370,6 +370,21 @@ def auto():
     elif bitmap_files or gray_bitmaps:
         print("Message in the LSBs: none")
 
+    from aletheialib.options.structural import jpeg_compatibility_message, _read_planes
+    compat_lines = []
+    for f in files + gray_files:
+        source = nn.source_path(f)
+        if _lsb_read(source)[1]:
+            continue
+        r = aletheialib.attacks.jpeg_compatibility(_read_planes(source))
+        if r["verdict"] != "no-jpeg":
+            compat_lines.append(f"  {os.path.basename(source)}: {jpeg_compatibility_message(r)}")
+    if compat_lines:
+        print("JPEG compatibility (images that come from a JPEG):")
+        print("\n".join(compat_lines))
+    elif bitmap_files or gray_bitmaps:
+        print("JPEG compatibility: no image comes from a JPEG")
+
     meta_lines = []
     for f in files + gray_files:
         source = nn.source_path(f)
