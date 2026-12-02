@@ -14,6 +14,7 @@ doc = "\n" \
 "  - bit-planes:            Save the bit planes of each channel as images.\n" \
 "  - eof-check:             Detect data after the end of the image.\n" \
 "  - metadata-check:        Detect suspicious metadata and encoder signatures.\n" \
+"  - metadata-extract:      Extract the suspicious metadata found by metadata-check.\n" \
 "  - eof-extract:           Extract the data after EOF.\n" \
 "  - lsb-check:             Detect messages written sequentially in the LSBs.\n" \
 "  - lsb-extract:           Extract a message found by lsb-check.\n" \
@@ -352,6 +353,49 @@ def metadata_check():
         for level, message in findings or []:
             tag = "Hidden data indication" if level == "danger" else "Suspicious"
             print(prefix+f"{tag}: {message}")
+    sys.exit(0)
+# }}}
+
+# {{{ metadata_extract
+def metadata_extract():
+
+    if len(sys.argv)!=4:
+        print(sys.argv[0], "metadata-extract <input-image> <output-dir>\n")
+        print("")
+        sys.exit(0)
+
+    if not os.path.isfile(sys.argv[2]):
+        print("Please, provide a valid image!\n")
+        sys.exit(1)
+
+    import aletheialib.attacks
+    from aletheialib.attacks import (metadata_fields, decode_encoded_run,
+                                     _longest_base64_run, _appended_kind,
+                                     METADATA_BASE64_RUN)
+    fields = metadata_fields(sys.argv[2])
+    if fields is None:
+        print("Not checked (only JPEG, PNG and GIF are supported)")
+        sys.exit(1)
+    fields = [f for f in fields if f[2] is not None]
+    if not fields:
+        print("No suspicious metadata to extract")
+        sys.exit(0)
+    output_dir = sys.argv[3]
+    os.makedirs(output_dir, exist_ok=True)
+    for n, (level, message, data) in enumerate(fields, 1):
+        path = os.path.join(output_dir, f"field{n}.bin")
+        with open(path, "wb") as f:
+            f.write(data)
+        print(f"{message}: saved in {path}")
+        if _longest_base64_run(data) >= METADATA_BASE64_RUN:
+            decoded = decode_encoded_run(data)
+            if decoded:
+                encoding, _, content = decoded
+                path = os.path.join(output_dir, f"field{n}-decoded.bin")
+                with open(path, "wb") as f:
+                    f.write(content)
+                print(f"  {encoding} decoded ({len(content)} bytes, "
+                      f"{_appended_kind(content)}): saved in {path}")
     sys.exit(0)
 # }}}
 

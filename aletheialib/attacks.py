@@ -1177,6 +1177,34 @@ def _longest_base64_run(data):
             run = 0
     return best
 
+def _longest_base64_span(data):
+    best = run = best_end = 0
+    for i, b in enumerate(data):
+        if (48 <= b <= 57 or 65 <= b <= 90 or 97 <= b <= 122 or b in (43, 47, 61)):
+            run += 1
+            if run > best:
+                best, best_end = run, i+1
+        else:
+            run = 0
+    return best_end-best, best_end
+
+def decode_encoded_run(data):
+    """ The longest base64/hex string of a field, decoded: hex when it only has
+        hex digits and an even length, base64 otherwise. (encoding, text,
+        bytes), or None when it does not decode """
+    import base64, binascii, re
+    start, end = _longest_base64_span(data)
+    text = data[start:end].decode("ascii")
+    if re.fullmatch(r"[0-9a-fA-F]+", text) and len(text) % 2 == 0:
+        return "hex", text, bytes.fromhex(text)
+    clean = text.rstrip("=")
+    if "=" in clean or len(clean) % 4 == 1:
+        return None
+    try:
+        return "base64", text, base64.b64decode(clean + "="*(-len(clean) % 4))
+    except (binascii.Error, ValueError):
+        return None
+
 def _embedded_content(data):
     """ ('danger'|'warn', description) of what a text field carries, or None """
     for offset, signature, name in APPENDED_SIGNATURES:
@@ -1194,9 +1222,9 @@ def _embedded_content(data):
 def _text_findings(where, data):
     content = _embedded_content(data)
     if content:
-        return [(content[0], f"{where} contains {content[1]} ({len(data)} bytes)")]
+        return [(content[0], f"{where} contains {content[1]} ({len(data)} bytes)", data)]
     if len(data) > METADATA_LARGE:
-        return [("warn", f"Large {where} ({len(data)} bytes)")]
+        return [("warn", f"Large {where} ({len(data)} bytes)", data)]
     return []
 
 def _jpeg_metadata_findings(raw):
@@ -1212,9 +1240,9 @@ def _jpeg_metadata_findings(raw):
             name = f"APP{marker-0xE0} segment"
             content = _embedded_content(payload)
             if content and content[0] == "danger":
-                findings.append(("danger", f"Unknown {name} contains {content[1]} ({len(payload)} bytes)"))
+                findings.append(("danger", f"Unknown {name} contains {content[1]} ({len(payload)} bytes)", payload))
             elif len(payload) > METADATA_LARGE:
-                findings.append(("warn", f"Unknown {name} ({len(payload)} bytes)"))
+                findings.append(("warn", f"Unknown {name} ({len(payload)} bytes)", payload))
 
     # Layout of the Java encoder of James R. Weeks (F5, Stegosuite): JFIF 1.00, both
     # quantization tables in one DQT and the four Huffman tables in one DHT.
@@ -1226,10 +1254,10 @@ def _jpeg_metadata_findings(raw):
         gd_comment = any(m == 0xFE and p.startswith(_GD_JPEG_COMMENT) for m, p in segments)
         if gd_comment:
             findings.append(("danger", "F5 signature: gd-jpeg comment written by the Java "
-                                       "encoder of F5, not by gd/libjpeg"))
+                                       "encoder of F5, not by gd/libjpeg", None))
         else:
             findings.append(("warn", "Encoded with the Java encoder of James R. Weeks, "
-                                     "used by F5 and Stegosuite"))
+                                     "used by F5 and Stegosuite", None))
     return findings
 
 def _png_metadata_findings(raw):
@@ -1265,9 +1293,9 @@ def _png_metadata_findings(raw):
             name = ctype.decode("latin-1", "replace")
             content = _embedded_content(data)
             if content and content[0] == "danger":
-                findings.append(("danger", f"Unknown PNG chunk '{name}' contains {content[1]} ({length} bytes)"))
+                findings.append(("danger", f"Unknown PNG chunk '{name}' contains {content[1]} ({length} bytes)", data))
             else:
-                findings.append(("warn", f"Unknown PNG chunk '{name}' ({length} bytes)"))
+                findings.append(("warn", f"Unknown PNG chunk '{name}' ({length} bytes)", data))
     return findings
 
 def _gif_metadata_findings(raw):
@@ -1291,7 +1319,7 @@ def _gif_metadata_findings(raw):
                 data, i = sub_blocks(i+2+1+raw[i+2])
                 if app_id not in _GIF_KNOWN_APPS:
                     name = app_id.decode("latin-1", "replace")
-                    findings.append(("warn", f"Unknown GIF application extension '{name}' ({len(data)} bytes)"))
+                    findings.append(("warn", f"Unknown GIF application extension '{name}' ({len(data)} bytes)", data))
             else:
                 data, i = sub_blocks(i+2)
                 if label == 0xFE:
@@ -1310,6 +1338,12 @@ def metadata_findings(path):
     """ Suspicious metadata and encoder signatures of a JPEG, PNG or GIF
         image: list of ('danger'|'warn', message), or None when the format
         is not supported """
+    fields = metadata_fields(path)
+    return None if fields is None else [(level, message) for level, message, _ in fields]
+
+def metadata_fields(path):
+    """ Like metadata_findings(), with the content of each suspicious field:
+        list of ('danger'|'warn', message, bytes or None) """
     with open(path, 'rb') as f:
         raw = f.read()
     try:
