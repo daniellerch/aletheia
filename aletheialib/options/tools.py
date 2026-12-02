@@ -24,13 +24,18 @@ doc = "\n" \
 # {{{ hpf
 def hpf():
 
-    if len(sys.argv)!=4:
-        print(sys.argv[0], "hpf <input-image> <output-image>\n")
+    if len(sys.argv) not in (4, 5):
+        print(sys.argv[0], "hpf <input-image> <output-image> [gain]\n")
+        print("Flat areas turn black and only the changes between neighboring")
+        print("pixels remain: text or a drawing in a color almost equal to the")
+        print("background shows up as bright outlines. The gain (default 1)")
+        print("multiplies the result, try 4 or 16 if the outlines are faint.")
         print("")
         sys.exit(0)
 
     import aletheialib.attacks
-    aletheialib.attacks.high_pass_filter(sys.argv[2], sys.argv[3])
+    gain = float(sys.argv[4]) if len(sys.argv) == 5 else 1
+    aletheialib.attacks.high_pass_filter(sys.argv[2], sys.argv[3], gain)
     sys.exit(0)
 # }}}
 

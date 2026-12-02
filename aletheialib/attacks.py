@@ -635,7 +635,9 @@ def _filter_channels(I, kernel):
 # }}}
 
 # {{{ high_pass_filter()
-def high_pass_filter(input_image, output_image): 
+def high_pass_filter(input_image, output_image, gain=1):
+    """ Magnitude of 8 times each pixel minus its 8 neighbors, per channel,
+        times gain. Same filter as the StegoScan bit-plane viewer """
 
     I = imread(input_image)
     kernel = np.array([[-1, -1, -1],
@@ -643,7 +645,7 @@ def high_pass_filter(input_image, output_image):
                        [-1, -1, -1]])
     If = _filter_channels(I, kernel)
     # The residual can be negative: save its magnitude
-    If = np.clip(np.abs(If), 0, 255)
+    If = np.clip(np.abs(If)*gain, 0, 255)
     imsave(output_image, If.astype('uint8'))
 # }}}
 
