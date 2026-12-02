@@ -371,6 +371,21 @@ def auto():
         print("Message in the LSBs: none")
 
     from aletheialib.options.structural import jpeg_compatibility_message, _read_planes
+    seq_lines = []
+    for f in files + gray_files:
+        source = nn.source_path(f)
+        if _lsb_read(source)[1]:
+            continue
+        I = _read_planes(source)
+        r = aletheialib.attacks.ws_sequential(I[:,:,:3] if I.ndim == 3 else I)
+        if r["found"]:
+            seq_lines.append(f"  {os.path.basename(source)}: {aletheialib.attacks.ws_sequential_message(r)}")
+    if seq_lines:
+        print("Sequential message in the LSBs (WS by prefixes):")
+        print("\n".join(seq_lines))
+    elif bitmap_files or gray_bitmaps:
+        print("Sequential message in the LSBs (WS by prefixes): none")
+
     compat_lines = []
     for f in files + gray_files:
         source = nn.source_path(f)

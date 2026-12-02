@@ -2,11 +2,12 @@
 
 This page reports how well the attacks of Aletheia that do not use trained
 models work: the structural attacks to LSB replacement, the calibration
-attack to F5, the double JPEG compression detector and the checks for data
-after the end of the image and in the metadata. The trained models are
+attack to F5, the double JPEG compression detector, the checks for data
+after the end of the image and in the metadata, the search of messages
+written sequentially in the LSBs and the JPEG compatibility attack. The trained models are
 documented in [aletheia-models](aletheia-models/README.md).
 
-All the numbers were measured on 2026-12-01 with the code of this
+All the numbers were measured between 2026-12-01 and 2026-12-02 with the code of this
 repository, with the default thresholds of each command, unless stated
 otherwise. They are a reference, not a guarantee: the results depend on the
 images, and on images different from the ones used here they can be better
@@ -19,9 +20,12 @@ Contents:
 3. [Calibration attack to F5](#calibration-attack-to-f5)
 4. [Double JPEG compression](#double-jpeg-compression)
 5. [Data after the end of the image and metadata](#data-after-the-end-of-the-image-and-metadata)
-6. [Not measured](#not-measured)
-7. [Reproducing the measurements](#reproducing-the-measurements)
-8. [References](#references)
+6. [Messages written sequentially in the LSBs](#messages-written-sequentially-in-the-lsbs)
+7. [Sequential messages located by WS](#sequential-messages-located-by-ws)
+8. [JPEG compatibility](#jpeg-compatibility)
+9. [Not measured](#not-measured)
+10. [Reproducing the measurements](#reproducing-the-measurements)
+11. [References](#references)
 
 
 ## Image sets
@@ -340,6 +344,69 @@ stego-lsb 1.7.4 (1 and 2 bits, RGB and RGBA) are found and extracted
 exactly.
 
 
+## Sequential messages located by WS
+
+Run by `ws` (and `ws-score`) together with the verdict of the whole image,
+and by `auto`. A message written from the first pixel changes the LSBs of a
+prefix of the image and nothing after it, and WS over the whole image
+dilutes it: a message in 1% of the samples gives an estimate of about 0.01.
+The WS terms of each pixel [7, 8] (all its channels, the border predicted by
+reflection) are accumulated in the scan orders of the tools (rows from the
+top, rows from the bottom as stored in BMP files, columns), as the WS
+residuals that locate the payload in [16], and for every prefix the WS
+estimate of the prefix is compared with that of the rest: a two-sample
+statistic with the standard error of the sums of the WS terms. The prefix
+where it peaks is the length of the message, a change point as in the
+analysis of sequential embedding of [17]. A message is reported when the
+statistic reaches 6, the estimate of the prefix is between 0.5 and 1.5 (a
+random message gives about 1, ASCII text about 0.6) and that of the rest is
+within 0.1 of 0 (the statistic assumes independent WS terms, which the bias
+of WS in dark or very noisy areas is not, and a message spread at random
+over the image is not sequential). Unlike `lsb-check`, it does not need the
+message to be text or a known file: it finds encrypted messages, but it
+does not recover them.
+
+False positives: all the covers of the seven LSB sets, and LSB replacement
+of 0.40 at random positions (an image with hidden data, but not a
+sequential message).
+
+| Set | Covers | Found | LSBR 0.40 at random | Found |
+|-----|--------|-------|---------------------|-------|
+| BOSSbase | 1000 | 1 | 1000 | 15 |
+| BOWS2 | 1000 | 0 | 1000 | 2 |
+| ALASKA2 grayscale | 1000 | 0 | 1000 | 15 |
+| DIV2K | 1000 | 0 | 1000 | 2 |
+| ALASKA2 decompressed JPEG | 1000 | 0 | 1000 | 11 |
+| CLIC mobile | 1000 | 0 | 1000 | 4 |
+| CLIC professional | 1000 | 0 | 1000 | 12 |
+
+The false positive of BOSSbase is an image with a smooth sky at the top,
+where WS has a bias of about 0.57 that ends at the horizon.
+
+Detection: 300 covers of each set with a random message written from the
+first pixel in raster order (R, G, B of each pixel), as a fraction of the
+samples. WS by prefixes / verdict of the whole image (WS confirmed by AUMP,
+see above) / either of the two.
+
+| Message | BOSSbase | BOWS2 | ALASKA2 gray | DIV2K | ALASKA2 JPEG | CLIC mobile | CLIC pro |
+|---------|----------|-------|--------------|-------|--------------|-------------|----------|
+| 0.001 | 16 / 1 / 17% | 15 / 1 / 16% | 10 / 1 / 11% | 25 / 1 / 26% | 26 / 1 / 28% | 36 / 0 / 36% | 30 / 1 / 31% |
+| 0.002 | 36 / 1 / 37% | 39 / 1 / 40% | 19 / 1 / 20% | 37 / 1 / 38% | 39 / 1 / 41% | 51 / 0 / 51% | 41 / 1 / 42% |
+| 0.005 | 84 / 1 / 84% | 80 / 2 / 80% | 51 / 1 / 52% | 81 / 2 / 82% | 74 / 1 / 75% | 92 / 0 / 92% | 81 / 1 / 82% |
+| 0.01 | 92 / 4 / 92% | 87 / 5 / 87% | 67 / 2 / 68% | 90 / 4 / 91% | 81 / 2 / 82% | 96 / 3 / 96% | 91 / 5 / 92% |
+| 0.02 | 95 / 19 / 95% | 91 / 22 / 92% | 78 / 7 / 80% | 96 / 23 / 96% | 88 / 16 / 89% | 97 / 17 / 97% | 97 / 19 / 98% |
+| 0.05 | 98 / 85 / 98% | 96 / 82 / 96% | 90 / 65 / 93% | 98 / 77 / 98% | 93 / 80 / 95% | 98 / 88 / 98% | 98 / 79 / 100% |
+
+A message of 0.005 is about 490 bytes in a 512x512 color image, and 160 in
+a grayscale one. Estimated length divided by the true one (detected
+messages, rows from the top): median 0.98 at 0.001 and 0.002 (10-90%:
+0.43-1.06), and 1.00 from 0.005 (0.96-1.06 at 0.005, 0.99-1.01 at 0.05).
+Missed messages lie in areas where WS has no signal (saturated or flat) or
+in very noisy textures. It is not designed for a message in a single
+channel of a color image (the three channels are added) or written in more
+than one bit per sample. About 0.3 s per 512x512 image.
+
+
 ## JPEG compatibility
 
 Command `jpeg-compatibility` (also run by `auto`). Many PNG or BMP images
@@ -412,7 +479,8 @@ were modified. About 1-2 s per image of 512x512.
 
 The scripts are in [testing/attacks](testing/attacks): `prepare.py` builds
 the image sets, `experiments.py` runs the attacks, `analyze.py` prints the
-tables of this page, `lsb_messages.py` those of the messages in the LSBs and
+tables of this page, `lsb_messages.py` those of the messages in the LSBs,
+`ws_sequential.py` those of the sequential messages located by WS and
 `jpeg_compatibility.py` those of the JPEG compatibility attack (the other decoders need jpeglib). They need BOSSbase 1.01, the first part of the BOWS2
 originals (`bows2-1g.tar.gz`), `DIV2K_valid_HR.zip` and
 `DIV2K_train_HR.zip`, the CLIC 2020 mobile and professional zips (train and
@@ -496,3 +564,9 @@ on the machine, so those numbers can change slightly.
 
 15. J. Butora and J. Fridrich. Reverse JPEG Compatibility Attack. IEEE
     Transactions on Information Forensics and Security, 15, 2020.
+
+16. A. D. Ker. Locating Steganographic Payload via WS Residuals. 10th ACM
+    Workshop on Multimedia and Security (MM&Sec), 2008.
+
+17. S. Trivedi and R. Chandramouli. Secret Key Estimation in Sequential
+    Steganography. IEEE Transactions on Signal Processing 53(2), 2005.

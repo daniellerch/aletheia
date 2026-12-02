@@ -83,6 +83,7 @@ $ ./aletheia.py auto sample_images/auto/spatial
 
 Data after the end of the image: none
 Message in the LSBs: none
+Sequential message in the LSBs (WS by prefixes): none
 JPEG compatibility (images that come from a JPEG):
   00759_uniw.png: Hidden data found: the image comes from a JPEG (libjpeg quality 90), and 2048 of 2775 blocks were modified after the decompression
   00084_lsbr.png: Hidden data found: the image comes from a JPEG (libjpeg quality 90), and 4015 of 4016 blocks were modified after the decompression

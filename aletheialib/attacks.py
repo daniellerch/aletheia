@@ -169,6 +169,111 @@ def ws_image(X):
     return float(2*np.sum(w*(C - X_hat)*(C - Sbar[1:-1, 1:-1])))
 # }}}
 
+# {{{ ws_sequential()
+# A message written sequentially from the first pixel (most simple LSB tools)
+# changes the LSBs of a prefix of the image in its scan order and nothing
+# after it. WS over the whole image dilutes a short message; here the WS terms
+# of each pixel (all its channels) are accumulated in the scan orders of the
+# tools (rows from the top, rows from the bottom as stored in BMP files,
+# columns), and for every prefix the WS estimate of the prefix is compared
+# with that of the rest of the image: a two-sample test with the standard
+# error of the sums of the WS terms. A sequential message gives an estimate
+# near 1 in the prefix (every LSB carries a random bit) and near 0 after it,
+# and the prefix where the statistic peaks is the length of the message.
+#
+# References:
+#  - J. Fridrich, M. Goljan, "On estimation of secret message length in LSB
+#    steganography in spatial domain", Proc. SPIE 5306, Security,
+#    Steganography, and Watermarking of Multimedia Contents VI, 2004 (WS).
+#  - A. D. Ker, R. Böhme, "Revisiting weighted stego-image steganalysis",
+#    Proc. SPIE 6819, Security, Forensics, Steganography, and Watermarking of
+#    Multimedia Contents X, 2008 (moderated weights, the predictor).
+#  - A. D. Ker, "Locating steganographic payload via WS residuals", Proc. 10th
+#    ACM Workshop on Multimedia and Security (MM&Sec), 2008 (WS residuals of
+#    each pixel to locate the payload).
+#  - S. Trivedi, R. Chandramouli, "Secret key estimation in sequential
+#    steganography", IEEE Trans. Signal Processing 53(2), 2005 (sequential
+#    embedding as a change point).
+#
+# Thresholds (README-ATTACKS.md): the statistic from WS_SEQ_Z and a prefix
+# estimate from WS_SEQ_PREFIX (a random message gives about 1, ASCII text
+# about 0.6). Besides, the estimate of the rest must be within WS_SEQ_REST of
+# 0 and that of the prefix at most WS_SEQ_PREFIX_MAX: the statistic assumes
+# independent WS terms, and the bias of WS in some areas (dark or very noisy
+# textures) is not; a message spread at random over the image (estimate of
+# the rest well above 0) is not sequential either.
+WS_SEQ_Z = 6
+WS_SEQ_PREFIX = 0.5
+WS_SEQ_PREFIX_MAX = 1.5
+WS_SEQ_REST = 0.1
+WS_SEQ_ORDERS = {"rows": lambda A: A.reshape(-1),
+                 "rows-bottom-up": lambda A: A[::-1].reshape(-1),
+                 "columns": lambda A: A.T.reshape(-1)}
+
+def _ws_terms(X):
+    """ WS term and weight of every pixel of one channel, as in ws_image()
+        but with the border pixels predicted by reflection """
+    S = np.pad(np.asarray(X, dtype=float), 1, mode="symmetric")
+    C = S[1:-1, 1:-1]
+    Cbar = C + 1 - 2*np.mod(C, 2)
+    m = ndimage.uniform_filter(S, 3)[1:-1, 1:-1]
+    m2 = ndimage.uniform_filter(S*S, 3)[1:-1, 1:-1]
+    w = 1/(5 + m2 - m*m)
+    saturated = (ndimage.maximum_filter(S, 3) >= 254) | (ndimage.minimum_filter(S, 3) <= 1)
+    w = w*~saturated[1:-1, 1:-1]
+    X_hat = 0.25*(-S[:-2, :-2] - S[2:, :-2] - S[2:, 2:] - S[:-2, 2:]
+                  + 2*(S[1:-1, :-2] + S[1:-1, 2:] + S[:-2, 1:-1] + S[2:, 1:-1]))
+    return w*(C - X_hat)*(C - Cbar), w
+
+def _ws_prefix_scan(r, w, r2):
+    """ Best prefix of a scan order: (statistic, pixels, prefix estimate,
+        estimate of the rest) """
+    cr, cw, c2 = np.cumsum(r), np.cumsum(w), np.cumsum(r2)
+    pw, rw = cw[:-1], cw[-1] - cw[:-1]
+    ok = (pw > 0) & (rw > 0)
+    pw, rw = np.where(ok, pw, 1), np.where(ok, rw, 1)
+    prefix = 2*cr[:-1]/pw
+    rest = 2*(cr[-1] - cr[:-1])/rw
+    se = 2*np.sqrt(c2[:-1]/pw**2 + (c2[-1] - c2[:-1])/rw**2)
+    z = np.where(ok & (prefix >= WS_SEQ_PREFIX), (prefix - rest)/np.maximum(se, 1e-12), 0)
+    k = int(np.argmax(z))
+    return float(z[k]), k+1, float(prefix[k]), float(rest[k])
+
+def ws_sequential(I):
+    """ Looks for a message written sequentially in the LSBs from the first
+        pixel of a gray (HxW) or color (HxWx3) image. Returns a dict with the
+        statistic ("z"), the scan "order" of its peak, the "pixels" and
+        "samples" of the prefix, the WS estimates of the prefix and of the
+        rest, and "found" """
+    I = np.asarray(I)
+    planes = [I] if I.ndim == 2 else [I[:,:,c] for c in range(3)]
+    R = W = R2 = 0
+    for X in planes:
+        r, w = _ws_terms(X)
+        R, W, R2 = R + r, W + w, R2 + r*r
+    best = dict(z=0.0, order=None, pixels=0, prefix=0.0, rest=0.0)
+    if I.shape[0]*I.shape[1] >= 2:
+        for name, order in WS_SEQ_ORDERS.items():
+            z, k, prefix, rest = _ws_prefix_scan(order(R), order(W), order(R2))
+            if z > best["z"]:
+                best = dict(z=z, order=name, pixels=k, prefix=prefix, rest=rest)
+    best["samples"] = best["pixels"]*len(planes)
+    best["fraction"] = best["pixels"]/(I.shape[0]*I.shape[1])
+    best["found"] = bool(best["z"] >= WS_SEQ_Z and best["prefix"] <= WS_SEQ_PREFIX_MAX
+                         and abs(best["rest"]) <= WS_SEQ_REST)
+    return best
+
+def ws_sequential_message(r):
+    """ One line for the result of ws_sequential() """
+    if not r["found"]:
+        return "No sequential message found"
+    where = {"rows": "rows from the top", "rows-bottom-up": "rows from the bottom",
+             "columns": "columns from the left"}[r["order"]]
+    return (f"Sequential message found: the first {r['pixels']} pixels ({r['fraction']*100:.2f}% of the "
+            f"image, {where}), about {r['samples']//8} bytes at 1 bit per sample "
+            f"(statistic {r['z']:.1f}, WS {r['prefix']:.2f} in the message and {r['rest']:.2f} after it)")
+# }}}
+
 # {{{ lsbr_decision()
 # Verdict of LSB replacement (README-ATTACKS.md): the WS payload estimates,
 # confirmed by the AUMP statistic, which rejects most of the false positives

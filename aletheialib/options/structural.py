@@ -55,10 +55,11 @@ def _read_planes(path):
 
 
 # {{{ _print_lsbr()
-def _print_lsbr(payloads, threshold=None, color_note=None, aump_stats=None):
+def _print_lsbr(payloads, threshold=None, color_note=None, aump_stats=None, sequential=None):
     """ Prints the payload estimates of an LSB replacement attack and its
         verdict: any channel from `threshold` when one is given, otherwise
-        aletheialib.attacks.lsbr_decision() with the AUMP statistics """
+        aletheialib.attacks.lsbr_decision() with the AUMP statistics, or a
+        sequential message found by aletheialib.attacks.ws_sequential() """
     import aletheialib.attacks
     labels = ["R", "G", "B"] if len(payloads) == 3 else [""]
     print("Estimated payload:", ", ".join(
@@ -73,12 +74,16 @@ def _print_lsbr(payloads, threshold=None, color_note=None, aump_stats=None):
             print("Hidden data found in channel", ", ".join(found))
         return
     decision = aletheialib.attacks.lsbr_decision(payloads, aump_stats)
+    if sequential and sequential["found"]:
+        decision = "stego"
     if decision == "unreliable":
         print("No verdict: negative estimate, the image does not fit the model of the attack")
     elif decision == "stego":
         print("Hidden data found")
     else:
         print("No hidden data found")
+    if sequential and sequential["found"]:
+        print(aletheialib.attacks.ws_sequential_message(sequential))
     if color_note and len(payloads) == 3:
         print(color_note)
 # }}}
@@ -180,13 +185,15 @@ def ws():
 
     threshold = _threshold_arg()
     I = _read_planes(sys.argv[2])
+    sequential = None
     if threshold is None:
         payloads, aump_stats = aletheialib.attacks.lsbr_estimates(I)
+        sequential = aletheialib.attacks.ws_sequential(I[:,:,:3] if I.ndim == 3 else I)
     elif I.ndim == 2:
         payloads, aump_stats = [aletheialib.attacks.ws_image(I)], None
     else:
         payloads, aump_stats = [aletheialib.attacks.ws_image(I[:,:,c]) for c in range(3)], None
-    _print_lsbr(payloads, threshold, aump_stats=aump_stats)
+    _print_lsbr(payloads, threshold, aump_stats=aump_stats, sequential=sequential)
     sys.exit(0)
 # }}}
 
@@ -302,7 +309,9 @@ def ws_detect(p):
     if threshold is not None:
         planes = [I] if I.ndim == 2 else [I[:,:,c] for c in range(3)]
         return max(aletheialib.attacks.ws_image(X) for X in planes) >= threshold
-    return aletheialib.attacks.lsbr_decision(*aletheialib.attacks.lsbr_estimates(I)) == "stego"
+    if aletheialib.attacks.lsbr_decision(*aletheialib.attacks.lsbr_estimates(I)) == "stego":
+        return True
+    return aletheialib.attacks.ws_sequential(I[:,:,:3] if I.ndim == 3 else I)["found"]
 
 def _score(command, detect):
     """ Accuracy of an attack on a directory of covers and one of stego
