@@ -51,6 +51,8 @@ def _lsbr_cell(path, length):
     I = np.asarray(imread(path))
     if I.ndim == 3 and I.shape[2] in [1, 2]:
         I = I[:,:,0]
+    if I.ndim == 3:
+        I = I[:,:,:3]
     payloads, aump_stats = aletheialib.attacks.lsbr_estimates(I)
     decision = aletheialib.attacks.lsbr_decision(payloads, aump_stats)
     if decision == "unreliable":
@@ -302,12 +304,13 @@ def auto():
             else:
                 name = name.ljust(mx, ' ')
  
+            source = nn.source_path(bitmap_files[i])
             lsbm_dci, lsbm_pred = dci_si_method(bitmap_files[i], "lsbm-sim")
             hill_dci, hill_pred = dci_si_method(bitmap_files[i], "hill-color-sim")
             uniw_dci, uniw_pred = dci_si_method(bitmap_files[i], "s-uniward-color-sim")
 
             print(name, 
-                  _lsbr_cell(bitmap_files[i], 6),
+                  _lsbr_cell(source, 6),
                   _format_line_2(lsbm_pred, lsbm_dci, 13),
                   _format_line_2(hill_pred, hill_dci, 13),
                   _format_line_2(uniw_pred, uniw_dci, 13),
