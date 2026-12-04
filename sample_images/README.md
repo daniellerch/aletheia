@@ -8,7 +8,7 @@ test material; their source identifiers are recorded in `manifest.json`.
 | Directory | Contents | Commands covered |
 | --- | --- | --- |
 | `auto/spatial` | 6 covers, their LSBR counterparts and 6 LSBM, HILL and S-UNIWARD stegos | `auto`, structural attacks and bitmap tools |
-| `auto/jpeg` | 6 covers, their one-coefficient-change counterparts (not stego) and 8 Steghide, nsF5, J-UNIWARD and F5 stegos | `auto`, `calibration`, JPEG tools |
+| `auto/jpeg` | 6 covers and 8 Steghide, nsF5, J-UNIWARD and F5 stegos | `auto`, `calibration`, JPEG tools |
 | `input/spatial-color` | 16 PNG RGB covers | all spatial embedding simulators; SRM/SRMQ1/SCRMQ1 |
 | `input/jpeg-color` | 16 JPEG RGB covers | all JPEG embedding simulators; GFR/DCTR |
 | `input/spatial-gray` | 8 grayscale PNG covers (the first 8 of `spatial-color`) | `e4s-predict` and other grayscale models |
@@ -58,7 +58,6 @@ The same six covers as JPEG, with stegos at payload 0.40.
 | `00312_nsf5.jpg`, `00420_nsf5.jpg` | nsF5 (`nsf5-color-sim`) |
 | `00604_juniw.jpg`, `00759_juniw.jpg` | J-UNIWARD (`j-uniward-color-sim`) |
 | `00124_f5.jpg`, `00312_f5.jpg` | F5 of Westfeld (`f5-sim`), from the quality 75 covers |
-| `NNNNN_jpeg-coeff.jpg` | not steganography: the cover with one nonzero AC coefficient changed by one (the same file as `pairs/jpeg/stego-jpeg-coeff/NNNNN.jpg`). No method can detect a single change, so `auto` should report them like their covers |
 
 The stegos are random embeddings: making them again gives different files.
 
@@ -81,8 +80,8 @@ Fixtures for format-specific tools. The cover each one is made from is in bracke
 | `grayscale.png`, `grayscale.jpg` | grayscale images for the grayscale simulators and models (00084; the JPEG has quality 90) | |
 | `rgba.png` | alpha channel handling (00124 with a constant alpha of 128) | |
 | `metadata.jpg` | `print-metadata` (00084 with the Artist EXIF tag) | `metadata-check`: nothing suspicious |
-| `animated.gif`, `palette.png` | palette images (256 colors; the GIF has a single frame, despite its name; the PNG comes from 00420) | rejected by the pixel-domain methods |
-| `eof-payload.gif`, `.jpg`, `.png` | ZIP appended after the end of the image (the GIF is `animated.gif`, the JPEG and PNG are 00124) | `eof-check`: hidden data; `eof-extract` recovers the ZIP |
+| `animated.gif`, `palette.png` | palette images with 256 colors: the GIF is animated, 4 frames (00124, 00312, 00420, 00604) of 500 ms in a loop; the PNG comes from 00420 | rejected by the pixel-domain methods |
+| `eof-payload.gif`, `.jpg`, `.png` | ZIP appended after the end of the image (the GIF is `animated.gif`, so the ZIP is after the last frame; the JPEG and PNG are 00124) | `eof-check`: hidden data; `eof-extract` recovers the ZIP |
 | `eof-mpf.jpg` | multi-picture JPEG (second image after the first EOI, as cameras do; 00312 saved with quality 90) | `eof-check`: camera trailer, not hidden data |
 | `f5-signature.jpg` | 40-byte message hidden with F5 (Westfeld), password `aletheia` (00420, quality 80, the F5 default) | `metadata-check`: F5 signature |
 | `metadata-comment-zip.jpg` | ZIP stored as JPEG comment (00312 saved with quality 90) | `metadata-check`: hidden data indication; `metadata-extract` recovers the ZIP |

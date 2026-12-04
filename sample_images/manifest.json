@@ -15,7 +15,8 @@
     "grayscale.png": "grayscale conversion",
     "rgba.png": "RGBA image with partial alpha",
     "metadata.jpg": "JPEG with Artist EXIF tag",
-    "eof-payload.gif": "existing GIF EOF fixture"
+    "animated.gif": "animated GIF, 4 frames with a 256-color palette",
+    "eof-payload.gif": "animated.gif with a ZIP after the GIF trailer"
   },
   "bruteforce": {
     "password_file": "passwords.txt",

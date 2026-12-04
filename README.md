@@ -19,18 +19,13 @@ Aletheia addresses two main needs. Firstly, it aims to provide specialized analy
 
                       F5^    Steghide      nsF5          J-UNIWARD * 
 -----------------------------------------------------------------------
-00420_jpeg-coeff.jpg   0.0     0.0  (1.0)    0.4  (0.9)   [0.6] (0.7) 
 00604_cover.jpg        0.0     0.0  (1.0)   [0.8] (0.9)    0.4  (0.8) 
 00420_nsf5.jpg         0.1     0.1  (0.8)   [0.9] (0.9)   [0.8] (0.6) 
-00312_jpeg-coeff.jpg   0.0     0.0  (1.0)    0.1  (0.6)    0.1  (1.0) 
 00604_juniw.jpg        0.0     0.0  (1.0)   [0.8] (0.8)   [0.9] (0.6) 
 00124_steghide.jpg     0.0    [0.9] (1.0)   [0.9] (0.8)    0.4  (0.9) 
 00312_f5.jpg          [0.4]    0.1  (0.9)   [0.9] (0.5)   [0.9] (0.8) 
-00604_jpeg-coeff.jpg   0.0     0.0  (1.0)   [0.8] (0.8)    0.4  (0.9) 
-00084_jpeg-coeff.jpg   0.0     0.0  (1.0)    0.2  (1.0)   [0.7] (0.7) 
 00420_cover.jpg        0.0     0.0  (1.0)    0.4  (0.9)   [0.6] (0.8) 
 00312_cover.jpg        0.0     0.0  (1.0)    0.1  (0.6)    0.1  (1.0) 
-00124_jpeg-coeff.jpg   0.0     0.0  (1.0)    0.1  (1.0)    0.4  (0.8) 
 00084_steghide.jpg     0.0    [0.9] (0.9)   [0.7] (0.8)   [0.6] (0.8) 
 00759_juniw.jpg        0.0     0.0  (1.0)    0.5  (0.7)   [0.8] (0.5) 
 00124_cover.jpg        0.0     0.0  (1.0)    0.1  (1.0)    0.4  (0.8) 
@@ -38,7 +33,6 @@ Aletheia addresses two main needs. Firstly, it aims to provide specialized analy
 00312_nsf5.jpg         0.1     0.0  (1.0)   [0.9] (0.6)   [0.9] (0.5) 
 00084_cover.jpg        0.0     0.0  (1.0)    0.2  (1.0)   [0.7] (0.7) 
 00759_cover.jpg        0.0     0.0  (1.0)    0.4  (0.7)   [0.7] (0.5) 
-00759_jpeg-coeff.jpg   0.0     0.0  (1.0)    0.4  (0.7)   [0.7] (0.5) 
 
 Data after the end of the image: none
 Metadata:
