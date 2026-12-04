@@ -30,7 +30,12 @@ doc="\n" \
 "  - steghide-sim:         Steghide simulator.\n" \
 "  - outguess-sim:         Outguess simulator.\n" \
 "  - steganogan-sim:       SteganoGAN simulator.\n" \
-"  - f5-sim:               F5 simulator.\n" 
+"  - f5-sim:               F5 simulator.\n" \
+"  - qim-dct-sim:          QIM simulator (DCT, robust).\n" \
+"  - qim-dct-dither-sim:   Dither modulation simulator (DCT, robust).\n" \
+"  - dc-qim-dct-sim:       Distortion-compensated QIM simulator (DCT, robust).\n" \
+"  - stdm-dct-sim:         Spread transform dither modulation simulator (DCT, robust).\n" \
+"  - qim-dwt-sim:          QIM simulator (Haar wavelet, robust).\n" 
 
 
 
@@ -391,6 +396,53 @@ def f5():
     aletheialib.stegosim.embed_message(aletheialib.stegosim.f5, sys.argv[2], sys.argv[3], sys.argv[4],
                   embed_fn_saving=True)
     sys.exit(0);
+# }}}
+
+# {{{ qim
+QIM_HELP = {
+    "qim-dct-sim": "QIM (quantization index modulation) in the mid-frequency 8x8 DCT\n"
+                   "coefficients of the luminance, without dither.",
+    "qim-dct-dither-sim": "Dither modulation: QIM with a secret dither, different for each\n"
+                          "coefficient, in the mid-frequency 8x8 DCT coefficients.",
+    "dc-qim-dct-sim": "Distortion-compensated QIM (scalar Costa scheme) with a secret\n"
+                      "dither, in the mid-frequency 8x8 DCT coefficients.",
+    "stdm-dct-sim": "Spread transform dither modulation: one bit per 8x8 block, in the\n"
+                    "projection of its mid-frequency DCT coefficients on a secret direction.",
+    "qim-dwt-sim": "QIM in the HL and LH subbands of level 2 of the Haar wavelet of the\n"
+                   "luminance, without dither.",
+}
+
+def qim():
+    """ The QIM simulators: qim-dct-sim, qim-dct-dither-sim, dc-qim-dct-sim,
+        stdm-dct-sim and qim-dwt-sim """
+    import functools
+    import aletheialib.stegosim
+    name = sys.argv[1]
+    default = aletheialib.stegosim.STDM_DELTA if name == "stdm-dct-sim" \
+              else aletheialib.stegosim.QIM_DELTA
+    if len(sys.argv) not in (5, 6):
+        print(sys.argv[0], name, "<image/dir> <payload> <output-dir> [delta]\n")
+        print(QIM_HELP[name])
+        print("Robust embedding, as in watermarking: the message survives small changes")
+        print("of the image, such as a JPEG recompression of high quality.\n")
+        print("     payload: fraction of the coefficients that carry a message bit")
+        if name == "stdm-dct-sim":
+            print("              (here, fraction of the 8x8 blocks).")
+        print(f"     delta:   quantization step (default {default:g}); larger is more")
+        print("              robust and more visible.\n")
+        sys.exit(0)
+    fn = aletheialib.stegosim.embedding_fn(name)
+    if len(sys.argv) == 6:
+        try:
+            delta = float(sys.argv[5])
+        except ValueError:
+            delta = -1
+        if delta <= 0:
+            print("ERROR: delta must be a positive number")
+            sys.exit(1)
+        fn = functools.partial(fn, delta=delta)
+    aletheialib.stegosim.embed_message(fn, sys.argv[2], sys.argv[3], sys.argv[4])
+    sys.exit(0)
 # }}}
 
 # {{{ adversarial_adaptive

@@ -418,9 +418,210 @@ def steganogan(path, payload, dst_path):
     # since they can not be loaded with torch.load(weights_only=True)
     cli = os.path.join(os.path.dirname(os.path.abspath(__file__)), 
                        "steganogan_cli.py")
-    subprocess.run([sys.executable, cli, "encode", "--cpu", 
+    subprocess.run([sys.executable, cli, "encode", "--cpu",
                     os.path.abspath(path), msg, "-o", os.path.abspath(dst_path)])
 
+# }}}
+
+# {{{ QIM: quantization index modulation
+#
+# Robust embedding (watermarking-style): each message bit moves a transform
+# coefficient to one of two interleaved lattices, delta*Z (bit 0) and
+# delta*Z + delta/2 (bit 1), and the receiver decodes it by finding the
+# nearest lattice, so the bit survives any noise smaller than delta/4 [1].
+# Variants:
+#   - QIM: the plain lattices.
+#   - Dither modulation (DM): both lattices shifted by a secret dither,
+#     uniform in [0, delta) and different for each coefficient [1].
+#   - Distortion-compensated QIM (DC-QIM): the coefficient only moves a
+#     fraction alpha of the way to the lattice point, with a secret dither;
+#     the rest of the host remains as noise. It is the scalar Costa
+#     scheme [2].
+#   - Spread transform dither modulation (STDM): the bit is embedded in the
+#     projection of a vector of coefficients on a secret direction, so the
+#     change is spread over all of them [1].
+# The coefficients are those of the luminance: mid frequencies of the 8x8
+# orthonormal DCT (3 <= u+v <= 5, 15 per block) or the detail subbands
+# (HL, LH) of level 2 of the orthonormal Haar wavelet. The change of the
+# luminance is added to the three channels, which keeps the chrominance.
+# The payload is the fraction of those coefficients that carry a message bit
+# (in STDM, the fraction of blocks), chosen at random, and the message bits
+# are random, as an encrypted message.
+#
+# [1] B. Chen and G. W. Wornell, "Quantization index modulation: a class of
+#     provably good methods for digital watermarking and information
+#     embedding", IEEE Trans. Information Theory 47(4), 2001.
+# [2] J. J. Eggers, R. Bauml, R. Tzschoppe and B. Girod, "Scalar Costa
+#     scheme for information embedding", IEEE Trans. Signal Processing
+#     51(4), 2003.
+
+QIM_DELTA = 16.0
+STDM_DELTA = 40.0
+DC_QIM_ALPHA = 0.7
+QIM_DCT_BAND = [(u, v) for u in range(8) for v in range(8) if 3 <= u+v <= 5]
+
+def _qim_rng():
+    return np.random.default_rng(int.from_bytes(os.urandom(8), 'big'))
+
+def _qim_quantize(x, bits, delta, dither=0.0, alpha=1.0):
+    """ Moves x towards the lattice of each bit: delta*Z + dither + bit*delta/2 """
+    offset = dither + bits*delta/2
+    q = np.round((x-offset)/delta)*delta + offset
+    return x + alpha*(q-x)
+
+def qim_decode(y, delta, dither=0.0):
+    """ Bit of the nearest lattice (bit 0: delta*Z + dither, bit 1: + delta/2) """
+    r = np.mod(y-dither, delta)
+    return ((r > delta/4) & (r < 3*delta/4)).astype(np.uint8)
+
+def _qim_read(path):
+    """ Image as float and its luminance (ITU-R BT.601, as in JPEG) """
+    X = np.asarray(imread(path)).astype(np.float64)
+    if X.ndim == 2:
+        return X, X.copy()
+    if X.shape[2] < 3:
+        return X, X[:,:,0].copy()
+    Y = 0.299*X[:,:,0] + 0.587*X[:,:,1] + 0.114*X[:,:,2]
+    return X, Y
+
+def _qim_write(X, Y, Y_stego):
+    """ Adds the change of the luminance to the color channels (the alpha
+        channel, if any, is kept) """
+    D = Y_stego - Y
+    S = X.copy()
+    if S.ndim == 2:
+        S += D
+    elif S.shape[2] < 3:
+        S[:,:,0] += D
+    else:
+        S[:,:,:3] += D[:,:,None]
+    return np.clip(np.round(S), 0, 255).astype(np.uint8)
+
+def block_dct(Y):
+    """ Orthonormal 8x8 DCT of the whole blocks: array (rows, cols, 8, 8) """
+    from scipy.fft import dctn
+    h, w = Y.shape[0]//8*8, Y.shape[1]//8*8
+    B = Y[:h,:w].reshape(h//8, 8, w//8, 8).transpose(0, 2, 1, 3)
+    return dctn(B, axes=(2, 3), norm='ortho')
+
+def block_idct(C, Y):
+    """ Y with its whole 8x8 blocks replaced by the inverse DCT of C """
+    from scipy.fft import idctn
+    B = idctn(C, axes=(2, 3), norm='ortho')
+    h, w = C.shape[0]*8, C.shape[1]*8
+    Z = Y.copy()
+    Z[:h,:w] = B.transpose(0, 2, 1, 3).reshape(h, w)
+    return Z
+
+def haar2(Y):
+    """ Orthonormal 2D Haar of one level: LL, HL, LH, HH """
+    a, b = Y[0::2,0::2], Y[0::2,1::2]
+    c, d = Y[1::2,0::2], Y[1::2,1::2]
+    return (a+b+c+d)/2, (a-b+c-d)/2, (a+b-c-d)/2, (a-b-c+d)/2
+
+def ihaar2(LL, HL, LH, HH):
+    Y = np.empty((LL.shape[0]*2, LL.shape[1]*2))
+    Y[0::2,0::2] = (LL+HL+LH+HH)/2
+    Y[0::2,1::2] = (LL-HL+LH-HH)/2
+    Y[1::2,0::2] = (LL+HL-LH-HH)/2
+    Y[1::2,1::2] = (LL-HL-LH+HH)/2
+    return Y
+
+def dwt_detail(Y):
+    """ Level 2 Haar of the whole 4x4 blocks: (HL2, LH2) and what is needed
+        to invert it """
+    h, w = Y.shape[0]//4*4, Y.shape[1]//4*4
+    LL1, HL1, LH1, HH1 = haar2(Y[:h,:w])
+    LL2, HL2, LH2, HH2 = haar2(LL1)
+    return (HL2, LH2), (LL2, HH2, HL1, LH1, HH1)
+
+def dwt_detail_inverse(details, rest, Y):
+    HL2, LH2 = details
+    LL2, HH2, HL1, LH1, HH1 = rest
+    LL1 = ihaar2(LL2, HL2, LH2, HH2)
+    Z = Y.copy()
+    h, w = LL1.shape[0]*2, LL1.shape[1]*2
+    Z[:h,:w] = ihaar2(LL1, HL1, LH1, HH1)
+    return Z
+
+def _qim_select(n, payload, rng):
+    """ Random positions of round(payload*n) of n coefficients """
+    k = int(round(min(max(float(payload), 0.0), 1.0)*n))
+    return np.sort(rng.choice(n, size=k, replace=False))
+
+def qim_dct_embed(Y, payload, delta, dithered, alpha, rng):
+    """ QIM, DM or DC-QIM in the mid-frequency DCT coefficients. Returns the
+        stego luminance and the key: positions, bits and dither """
+    C = block_dct(Y)
+    band = np.stack([C[:,:,u,v] for u, v in QIM_DCT_BAND], axis=-1)
+    flat = band.reshape(-1)
+    pos = _qim_select(flat.size, payload, rng)
+    bits = rng.integers(0, 2, size=pos.size)
+    dither = rng.uniform(0, delta, size=pos.size) if dithered else np.zeros(pos.size)
+    flat[pos] = _qim_quantize(flat[pos], bits, delta, dither, alpha)
+    band = flat.reshape(band.shape)
+    for i, (u, v) in enumerate(QIM_DCT_BAND):
+        C[:,:,u,v] = band[:,:,i]
+    return block_idct(C, Y), {"pos": pos, "bits": bits, "dither": dither}
+
+def qim_dct_coefficients(Y):
+    """ The coefficients qim_dct_embed() uses, in its order """
+    C = block_dct(Y)
+    return np.stack([C[:,:,u,v] for u, v in QIM_DCT_BAND], axis=-1).reshape(-1)
+
+def stdm_dct_embed(Y, payload, delta, rng):
+    """ STDM: one bit per block, in the projection of its mid-frequency
+        coefficients on a secret unit vector, with a secret dither """
+    C = block_dct(Y)
+    band = np.stack([C[:,:,u,v] for u, v in QIM_DCT_BAND], axis=-1)
+    V = band.reshape(-1, len(QIM_DCT_BAND))
+    pos = _qim_select(V.shape[0], payload, rng)
+    U = rng.normal(size=(pos.size, V.shape[1]))
+    U /= np.linalg.norm(U, axis=1, keepdims=True)
+    bits = rng.integers(0, 2, size=pos.size)
+    dither = rng.uniform(0, delta, size=pos.size)
+    p = np.sum(V[pos]*U, axis=1)
+    V[pos] += (_qim_quantize(p, bits, delta, dither)-p)[:,None]*U
+    band = V.reshape(band.shape)
+    for i, (u, v) in enumerate(QIM_DCT_BAND):
+        C[:,:,u,v] = band[:,:,i]
+    return block_idct(C, Y), {"pos": pos, "bits": bits, "dither": dither, "U": U}
+
+def qim_dwt_embed(Y, payload, delta, rng):
+    """ QIM in the HL and LH subbands of level 2 of the Haar wavelet """
+    details, rest = dwt_detail(Y)
+    flat = np.concatenate([d.reshape(-1) for d in details])
+    pos = _qim_select(flat.size, payload, rng)
+    bits = rng.integers(0, 2, size=pos.size)
+    flat[pos] = _qim_quantize(flat[pos], bits, delta)
+    n = details[0].size
+    details = (flat[:n].reshape(details[0].shape), flat[n:].reshape(details[1].shape))
+    return dwt_detail_inverse(details, rest, Y), {"pos": pos, "bits": bits}
+
+def qim_dct(path, payload, delta=QIM_DELTA):
+    X, Y = _qim_read(path)
+    Ys, _ = qim_dct_embed(Y, payload, float(delta), False, 1.0, _qim_rng())
+    return _qim_write(X, Y, Ys)
+
+def qim_dct_dither(path, payload, delta=QIM_DELTA):
+    X, Y = _qim_read(path)
+    Ys, _ = qim_dct_embed(Y, payload, float(delta), True, 1.0, _qim_rng())
+    return _qim_write(X, Y, Ys)
+
+def dc_qim_dct(path, payload, delta=QIM_DELTA):
+    X, Y = _qim_read(path)
+    Ys, _ = qim_dct_embed(Y, payload, float(delta), True, DC_QIM_ALPHA, _qim_rng())
+    return _qim_write(X, Y, Ys)
+
+def stdm_dct(path, payload, delta=STDM_DELTA):
+    X, Y = _qim_read(path)
+    Ys, _ = stdm_dct_embed(Y, payload, float(delta), _qim_rng())
+    return _qim_write(X, Y, Ys)
+
+def qim_dwt(path, payload, delta=QIM_DELTA):
+    X, Y = _qim_read(path)
+    Ys, _ = qim_dwt_embed(Y, payload, float(delta), _qim_rng())
+    return _qim_write(X, Y, Ys)
 # }}}
 
 # {{{ adversarial_adaptive()
@@ -589,6 +790,16 @@ def embedding_fn(name):
         return steganogan
     if name=="f5-sim":
         return f5
+    if name=="qim-dct-sim":
+        return qim_dct
+    if name=="qim-dct-dither-sim":
+        return qim_dct_dither
+    if name=="dc-qim-dct-sim":
+        return dc_qim_dct
+    if name=="stdm-dct-sim":
+        return stdm_dct
+    if name=="qim-dwt-sim":
+        return qim_dwt
     #print(f"|{name}|")
     print("Unknown simulator:", name)
     sys.exit(1)

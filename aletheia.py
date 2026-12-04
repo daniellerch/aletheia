@@ -180,6 +180,10 @@ def main():
     elif sys.argv[1] == "f5-sim":
         options.embsim.f5()
 
+    elif sys.argv[1] in ["qim-dct-sim", "qim-dct-dither-sim", "dc-qim-dct-sim",
+                         "stdm-dct-sim", "qim-dwt-sim"]:
+        options.embsim.qim()
+
     #elif sys.argv[1] == "adversarial-adaptive-sim":
     #    options.embsim.adversarial_adaptive()
 

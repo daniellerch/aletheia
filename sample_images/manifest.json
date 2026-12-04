@@ -18,6 +18,11 @@
     "animated.gif": "animated GIF, 4 frames with a 256-color palette",
     "eof-payload.gif": "animated.gif with a ZIP after the GIF trailer"
   },
+  "qim": {
+    "payload": 0.40,
+    "simulators": ["qim-dct-sim", "qim-dct-dither-sim", "dc-qim-dct-sim", "stdm-dct-sim", "qim-dwt-sim"],
+    "delta": "default (16; 40 in stdm-dct-sim)"
+  },
   "bruteforce": {
     "password_file": "passwords.txt",
     "known_fixture_password": "aletheia-test-password",

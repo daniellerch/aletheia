@@ -17,6 +17,7 @@ test material; their source identifiers are recorded in `manifest.json`.
 | `pairs/jpeg` | 16 matching JPEG cover/coefficient-change files | `print-dct-diffs`, `split-sets`, ML smoke runs |
 | `pairs/dci` | 16 matching JPEG cover/stego/double-stego files | `split-sets-dci`, DCI workflows |
 | `bruteforce` | F5, Steghide, OutGuess and OpenStego stegos plus a known wordlist | all `brute-force-*` commands |
+| `qim` | 6 PNG covers and 10 stegos of the robust QIM simulators | QIM simulators and their detection |
 
 ## What each image is
 
@@ -60,6 +61,25 @@ The same six covers as JPEG, with stegos at payload 0.40.
 | `00124_f5.jpg`, `00312_f5.jpg` | F5 of Westfeld (`f5-sim`), from the quality 75 covers |
 
 The stegos are random embeddings: making them again gives different files.
+
+### `qim`
+
+Robust embedding, as in watermarking: the six covers of `auto` as PNG and two
+stegos of each QIM simulator, at payload 0.40 and with the default step
+(16; 40 in STDM). All of them change only the luminance and keep the message
+after a JPEG recompression of quality 90 (STDM even of quality 75).
+
+| File | What it is |
+| --- | --- |
+| `NNNNN_cover.png` | the cover (00084, 00124, 00312, 00420, 00604, 00759; the same as `input/spatial-color`) |
+| `00084_qim-dct.png`, `00124_qim-dct.png` | QIM in the mid-frequency 8x8 DCT coefficients, without dither (`qim-dct-sim`) |
+| `00312_qim-dct-dither.png`, `00420_qim-dct-dither.png` | dither modulation: QIM with a secret dither per coefficient (`qim-dct-dither-sim`) |
+| `00604_dc-qim-dct.png`, `00759_dc-qim-dct.png` | distortion-compensated QIM, alpha 0.7, with a secret dither (`dc-qim-dct-sim`) |
+| `00084_stdm-dct.png`, `00312_stdm-dct.png` | spread transform dither modulation, one bit per block (`stdm-dct-sim`) |
+| `00420_qim-dwt.png`, `00604_qim-dwt.png` | QIM in the HL and LH subbands of level 2 of the Haar wavelet (`qim-dwt-sim`) |
+
+The stegos are random embeddings (a new key and message each time). In flat
+areas, the change shows at high zoom as a fine texture of 8x8 blocks.
 
 ### `input`
 
@@ -125,6 +145,7 @@ Examples:
 ```bash
 ./aletheia.py auto sample_images/auto/jpeg
 ./aletheia.py j-uniward-color-sim sample_images/input/jpeg-color 0.40 /tmp/aletheia-juniward
+./aletheia.py qim-dct-dither-sim sample_images/input/spatial-color 0.40 /tmp/aletheia-qim
 ./aletheia.py print-dct-diffs sample_images/pairs/jpeg/cover/00084.jpg sample_images/pairs/jpeg/stego-jpeg-coeff/00084.jpg
 ./aletheia.py split-sets sample_images/pairs/spatial/cover sample_images/pairs/spatial/stego-lsbr /tmp/aletheia-split 4 4 0 symlink
 ./aletheia.py split-sets-dci sample_images/pairs/dci/cover sample_images/pairs/dci/stego sample_images/pairs/dci/double /tmp/aletheia-dci 4 4 0
