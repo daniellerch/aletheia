@@ -8,42 +8,85 @@ test material; their source identifiers are recorded in `manifest.json`.
 | Directory | Contents | Commands covered |
 | --- | --- | --- |
 | `auto/spatial` | 6 covers, their LSBR counterparts and 6 LSBM, HILL and S-UNIWARD stegos | `auto`, structural attacks and bitmap tools |
-| `auto/jpeg` | 6 covers, valid JPEG coefficient-change counterparts and 8 Steghide, nsF5, J-UNIWARD and F5 stegos | `auto`, `calibration`, JPEG tools |
+| `auto/jpeg` | 6 covers, their one-coefficient-change counterparts (not stego) and 8 Steghide, nsF5, J-UNIWARD and F5 stegos | `auto`, `calibration`, JPEG tools |
 | `input/spatial-color` | 16 PNG RGB covers | all spatial embedding simulators; SRM/SRMQ1/SCRMQ1 |
 | `input/jpeg-color` | 16 JPEG RGB covers | all JPEG embedding simulators; GFR/DCTR |
 | `input/spatial-gray` | 8 grayscale PNG covers (the first 8 of `spatial-color`) | `e4s-predict` and other grayscale models |
-| `input/special` | grayscale, RGBA, EXIF, palette, appended-data, metadata, bit-plane and high-pass fixtures (see below) | format-specific tools (`rm-alpha`, `print-metadata`, `eof-check`, `eof-extract`, `metadata-check`, `metadata-extract`, `bit-planes`, `lsb-check`, `lsb-extract`, `jpeg-compatibility`, `double-compression`, `hpf`) |
+| `input/special` | grayscale, RGBA, EXIF, palette, appended-data, metadata, bit-plane and high-pass fixtures | format-specific tools (`rm-alpha`, `print-metadata`, `eof-check`, `eof-extract`, `metadata-check`, `metadata-extract`, `bit-planes`, `lsb-check`, `lsb-extract`, `jpeg-compatibility`, `double-compression`, `hpf`) |
 | `pairs/spatial` | 16 matching PNG cover/LSBR-stego files | `print-diffs`, `split-sets`, ML smoke runs |
 | `pairs/jpeg` | 16 matching JPEG cover/coefficient-change files | `print-dct-diffs`, `split-sets`, ML smoke runs |
 | `pairs/dci` | 16 matching JPEG cover/stego/double-stego files | `split-sets-dci`, DCI workflows |
 | `bruteforce` | F5, Steghide, OutGuess and OpenStego stegos plus a known wordlist | all `brute-force-*` commands |
 
-The images in `pairs/jpeg/stego-jpeg-coeff` are not claimed to be a named
-steganographic scheme.  Each has a deterministic nonzero AC coefficient
-change, so they are valid fixtures for JPEG-pair and DCI code paths without
-requiring an external MATLAB/Octave implementation.  Use the images under
-`input/jpeg-color` to run the actual J-UNIWARD, J-MiPOD, EBS, UED and nsF5
-simulators.
+## What each image is
 
-The stegos in `auto/spatial` (`_lsbm`, `_hill`, `_uniw`) and `auto/jpeg`
-(`_steghide`, `_nsf5`, `_juniw`, `_f5`) were made from the covers of the same
-name with the Aletheia simulators at payload 0.40 (`_f5` with the real F5 of
-Westfeld, through `f5-sim`, from the quality 75 covers), so that `auto` has something to
-detect for each column.  They are random embeddings, not deterministic.
+All the photographs come from 16 ALASKA2 images, always 512x512 RGB and named by their
+ALASKA2 identifier (`00084`, `00124`, ...; the list is in `manifest.json`). The JPEG
+version of each one is the original ALASKA2 file; the PNG version has exactly the same
+pixels, decompressed from that JPEG, so every PNG cover is a decompressed JPEG (the
+`jpeg-compatibility` attack can tell).
 
-Fixtures in `input/special`:
+JPEG quality of each cover:
+
+| Quality | Images |
+| --- | --- |
+| 75 | 00124, 00312, 00940, 01317, 01530, 01953 |
+| 90 | 00084, 00604, 00759, 01682, 02260 |
+| 95 | 00420, 00833, 01194, 01294, 01307 |
+
+### `auto/spatial`
+
+Six covers, each with a stego made from it at payload 0.40. Run `auto` on the directory
+to see each column detect its own method.
+
+| File | What it is |
+| --- | --- |
+| `NNNNN_cover.png` | the cover (00084, 00124, 00312, 00420, 00604, 00759) |
+| `NNNNN_lsbr.png` | LSB replacement, payload 0.40 (the same file as `pairs/spatial/stego-lsbr/NNNNN.png`) |
+| `00084_lsbm.png`, `00124_lsbm.png` | LSB matching (`lsbm-sim`) |
+| `00312_hill.png`, `00420_hill.png` | HILL (`hill-color-sim`) |
+| `00604_uniw.png`, `00759_uniw.png` | S-UNIWARD (`s-uniward-color-sim`) |
+
+### `auto/jpeg`
+
+The same six covers as JPEG, with stegos at payload 0.40.
+
+| File | What it is |
+| --- | --- |
+| `NNNNN_cover.jpg` | the cover |
+| `00084_steghide.jpg`, `00124_steghide.jpg` | Steghide (`steghide-color-sim`) |
+| `00312_nsf5.jpg`, `00420_nsf5.jpg` | nsF5 (`nsf5-color-sim`) |
+| `00604_juniw.jpg`, `00759_juniw.jpg` | J-UNIWARD (`j-uniward-color-sim`) |
+| `00124_f5.jpg`, `00312_f5.jpg` | F5 of Westfeld (`f5-sim`), from the quality 75 covers |
+| `NNNNN_jpeg-coeff.jpg` | not steganography: the cover with one nonzero AC coefficient changed by one (the same file as `pairs/jpeg/stego-jpeg-coeff/NNNNN.jpg`). No method can detect a single change, so `auto` should report them like their covers |
+
+The stegos are random embeddings: making them again gives different files.
+
+### `input`
+
+Covers for the embedding simulators and the feature extractors.
+
+| Directory | What it is |
+| --- | --- |
+| `jpeg-color` | the 16 ALASKA2 JPEG files |
+| `spatial-color` | the same 16 images as PNG (the decompressed JPEG) |
+| `spatial-gray` | the first 8 of `spatial-color` converted to grayscale |
+
+### `input/special`
+
+Fixtures for format-specific tools. The cover each one is made from is in brackets.
 
 | File | Purpose | Expected result |
 | --- | --- | --- |
-| `grayscale.png`, `grayscale.jpg` | grayscale simulators and models | |
-| `rgba.png` | alpha channel handling | |
-| `metadata.jpg` | `print-metadata` (Artist EXIF tag) | `metadata-check`: nothing suspicious |
-| `animated.gif`, `palette.png` | palette images | rejected by the pixel-domain methods |
-| `eof-payload.gif`, `.jpg`, `.png` | ZIP appended after the end of the image | `eof-check`: hidden data; `eof-extract` recovers the ZIP |
-| `eof-mpf.jpg` | multi-picture JPEG (second image after the first EOI, as cameras do) | `eof-check`: camera trailer, not hidden data |
-| `f5-signature.jpg` | 40-byte message hidden with F5 (Westfeld), password `aletheia` | `metadata-check`: F5 signature |
-| `metadata-comment-zip.jpg` | ZIP stored as JPEG comment | `metadata-check`: hidden data indication; `metadata-extract` recovers the ZIP |
-| `metadata-text-base64.png` | compressed PNG text chunk with 512 base64 characters | `metadata-check`: suspicious; `metadata-extract` saves the field and the 384 decoded bytes |
+| `grayscale.png`, `grayscale.jpg` | grayscale images for the grayscale simulators and models (00084; the JPEG has quality 90) | |
+| `rgba.png` | alpha channel handling (00124 with a constant alpha of 128) | |
+| `metadata.jpg` | `print-metadata` (00084 with the Artist EXIF tag) | `metadata-check`: nothing suspicious |
+| `animated.gif`, `palette.png` | palette images (256 colors; the GIF has a single frame, despite its name; the PNG comes from 00420) | rejected by the pixel-domain methods |
+| `eof-payload.gif`, `.jpg`, `.png` | ZIP appended after the end of the image (the GIF is `animated.gif`, the JPEG and PNG are 00124) | `eof-check`: hidden data; `eof-extract` recovers the ZIP |
+| `eof-mpf.jpg` | multi-picture JPEG (second image after the first EOI, as cameras do; 00312 saved with quality 90) | `eof-check`: camera trailer, not hidden data |
+| `f5-signature.jpg` | 40-byte message hidden with F5 (Westfeld), password `aletheia` (00420, quality 80, the F5 default) | `metadata-check`: F5 signature |
+| `metadata-comment-zip.jpg` | ZIP stored as JPEG comment (00312 saved with quality 90) | `metadata-check`: hidden data indication; `metadata-extract` recovers the ZIP |
+| `metadata-text-base64.png` | compressed PNG text chunk with 512 base64 characters (00312) | `metadata-check`: suspicious; `metadata-extract` saves the field and the 384 decoded bytes |
 | `double-compression.jpg` | JPEG 00124 (quality 75) saved again with quality 90 | `double-compression`: detected, first quality about 75 (also in `eof-mpf.jpg` and `metadata-comment-zip.jpg`, made the same way from 00312) |
 | `lsb-sequential-text.png` | ASCII text (17 KB) hidden sequentially in the LSB of the first 17% of the samples of 00420 (about 90 rows) | `bit-planes`: textured band at the top of bit 0; `lsb-check` finds the text and `lsb-extract` saves it |
 | `lsb-flat.png` | synthetic image with flat areas (all LSB 0) and a random message in the LSB of the first 40% of the samples | `bit-planes`: noise over a black plane |
@@ -51,7 +94,32 @@ Fixtures in `input/special`:
 | `lsb-short-text.png` | 00124 with a 38-character text in bit 0 of RGB, rows from the top, with a decimal length and `:` before it (as Stegano writes it) | `ws`: nothing found; `lsb-check`: the text; `jpeg-compatibility`: hidden data (the cover comes from a JPEG of quality 75) |
 | `lsb-zip-header.png` | 00312 with a ZIP in bits 1-0 of RGB after a 3-byte little-endian length (as stego-lsb writes it) | `lsb-check`: ZIP; `lsb-extract` recovers it |
 | `jpeg-decoded-lsb.png` | 00759 (a decompressed JPEG of quality 90) with 64 random bytes in bit 0 of RGB from the first pixel | `ws` and `lsb-check`: nothing found; `jpeg-compatibility`: 15 blocks modified after the decompression |
-| `hpf-hidden-text.png` | synthetic drawing with the text "MEET AT NOON" written over the sky in a color 1 level above the background | `hpf` (gain 16): the text shows up as outlines |
+| `hpf-hidden-text.png` | synthetic drawing (512x384) with the text "MEET AT NOON" written over the sky in a color 1 level above the background | `hpf` (gain 16): the text shows up as outlines |
+
+### `pairs`
+
+Cover/stego pairs with the same file name in each subdirectory, for the commands that
+take two sets. All 16 images.
+
+| Directory | What it is |
+| --- | --- |
+| `spatial/cover`, `spatial/stego-lsbr` | PNG covers and LSB replacement at payload 0.40 |
+| `jpeg/cover`, `jpeg/stego-jpeg-coeff` | JPEG covers and the same files with one nonzero AC coefficient changed by one. Not a steganographic scheme: valid fixtures for the JPEG-pair and DCI code paths without an external MATLAB/Octave implementation. To run the actual J-UNIWARD, J-MiPOD, EBS, UED and nsF5 simulators, use `input/jpeg-color` |
+| `dci/cover`, `dci/stego`, `dci/double` | JPEG covers, the `jpeg/stego-jpeg-coeff` files and those with a second AC coefficient changed (the "double" stego of DCI) |
+
+### `bruteforce`
+
+A known message hidden with a password from the wordlist, for the `brute-force-*`
+commands.
+
+| File | What it is |
+| --- | --- |
+| `steghide-password.jpg` | Steghide (00084) |
+| `f5-password.jpg` | F5 of Westfeld (00312, saved by F5 with quality 90) |
+| `outguess-password.jpg` | OutGuess (00124) |
+| `openstego-password.png` | OpenStego (00084) |
+| `message.txt` | the message hidden in all four |
+| `passwords.txt` | wordlist of three passwords; the right one is `aletheia-test-password` |
 
 Examples:
 
