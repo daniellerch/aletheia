@@ -35,7 +35,11 @@ doc="\n" \
 "  - qim-dct-dither-sim:   Dither modulation simulator (DCT, robust).\n" \
 "  - dc-qim-dct-sim:       Distortion-compensated QIM simulator (DCT, robust).\n" \
 "  - stdm-dct-sim:         Spread transform dither modulation simulator (DCT, robust).\n" \
-"  - qim-dwt-sim:          QIM simulator (Haar wavelet, robust).\n" 
+"  - qim-dwt-sim:          QIM simulator (Haar wavelet, robust).\n" \
+"  - qim-jpeg-sim:         QIM simulator (JPEG coefficients, robust).\n" \
+"  - qim-jpeg-dither-sim:  Dither modulation simulator (JPEG coefficients, robust).\n" \
+"  - dc-qim-jpeg-sim:      Distortion-compensated QIM simulator (JPEG coefficients, robust).\n" \
+"  - stdm-jpeg-sim:        Spread transform dither modulation simulator (JPEG coefficients, robust).\n" 
 
 
 
@@ -410,38 +414,64 @@ QIM_HELP = {
                     "projection of its mid-frequency DCT coefficients on a secret direction.",
     "qim-dwt-sim": "QIM in the HL and LH subbands of level 2 of the Haar wavelet of the\n"
                    "luminance, without dither.",
+    "qim-jpeg-sim": "QIM in the quantized mid-frequency luminance coefficients of a JPEG,\n"
+                    "without dither.",
+    "qim-jpeg-dither-sim": "Dither modulation in the quantized mid-frequency luminance\n"
+                           "coefficients of a JPEG, with a secret integer dither.",
+    "dc-qim-jpeg-sim": "Distortion-compensated QIM (scalar Costa scheme) in the quantized\n"
+                       "mid-frequency luminance coefficients of a JPEG.",
+    "stdm-jpeg-sim": "Spread transform dither modulation in the quantized mid-frequency\n"
+                     "luminance coefficients of a JPEG: one bit per 8x8 block.",
 }
+
+JPEG_QIM = ["qim-jpeg-sim", "qim-jpeg-dither-sim", "dc-qim-jpeg-sim", "stdm-jpeg-sim"]
 
 def qim():
     """ The QIM simulators: qim-dct-sim, qim-dct-dither-sim, dc-qim-dct-sim,
-        stdm-dct-sim and qim-dwt-sim """
+        stdm-dct-sim and qim-dwt-sim (bitmaps) and qim-jpeg-sim,
+        qim-jpeg-dither-sim, dc-qim-jpeg-sim and stdm-jpeg-sim (JPEG) """
     import functools
-    import aletheialib.stegosim
+    import aletheialib.stegosim as sim
     name = sys.argv[1]
-    default = aletheialib.stegosim.STDM_DELTA if name == "stdm-dct-sim" \
-              else aletheialib.stegosim.QIM_DELTA
+    jpeg = name in JPEG_QIM
+    default = {"stdm-dct-sim": sim.STDM_DELTA, "qim-jpeg-sim": sim.QIM_JPEG_DELTA,
+               "qim-jpeg-dither-sim": sim.QIM_JPEG_DELTA,
+               "dc-qim-jpeg-sim": sim.DC_QIM_JPEG_DELTA,
+               "stdm-jpeg-sim": sim.STDM_JPEG_DELTA}.get(name, sim.QIM_DELTA)
     if len(sys.argv) not in (5, 6):
         print(sys.argv[0], name, "<image/dir> <payload> <output-dir> [delta]\n")
         print(QIM_HELP[name])
         print("Robust embedding, as in watermarking: the message survives small changes")
-        print("of the image, such as a JPEG recompression of high quality.\n")
+        if jpeg:
+            print("of the image, such as a recompression with the same or a higher quality.")
+            print("The output is a JPEG with the same quantization tables.\n")
+        else:
+            print("of the image, such as a JPEG recompression of high quality.\n")
         print("     payload: fraction of the coefficients that carry a message bit")
-        if name == "stdm-dct-sim":
+        if name in ["stdm-dct-sim", "stdm-jpeg-sim"]:
             print("              (here, fraction of the 8x8 blocks).")
-        print(f"     delta:   quantization step (default {default:g}); larger is more")
-        print("              robust and more visible.\n")
+        if jpeg:
+            print(f"     delta:   quantization step, in steps of the quantization table of")
+            print(f"              the image: an even integer (default {default:g}); larger")
+            print("              survives lower qualities and is more visible.\n")
+        else:
+            print(f"     delta:   quantization step (default {default:g}); larger is more")
+            print("              robust and more visible.\n")
         sys.exit(0)
-    fn = aletheialib.stegosim.embedding_fn(name)
+    fn = sim.embedding_fn(name)
     if len(sys.argv) == 6:
         try:
             delta = float(sys.argv[5])
         except ValueError:
             delta = -1
-        if delta <= 0:
-            print("ERROR: delta must be a positive number")
+        if delta <= 0 or (jpeg and (delta < 2 or delta != int(delta) or int(delta) % 2)):
+            print("ERROR: delta must be a positive number" +
+                  (", an even integer of at least 2 for JPEG" if jpeg else ""))
             sys.exit(1)
         fn = functools.partial(fn, delta=delta)
-    aletheialib.stegosim.embed_message(fn, sys.argv[2], sys.argv[3], sys.argv[4])
+    if jpeg:
+        download_octave_jpeg_toolbox()
+    sim.embed_message(fn, sys.argv[2], sys.argv[3], sys.argv[4], embed_fn_saving=jpeg)
     sys.exit(0)
 # }}}
 

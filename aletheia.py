@@ -181,7 +181,8 @@ def main():
         options.embsim.f5()
 
     elif sys.argv[1] in ["qim-dct-sim", "qim-dct-dither-sim", "dc-qim-dct-sim",
-                         "stdm-dct-sim", "qim-dwt-sim"]:
+                         "stdm-dct-sim", "qim-dwt-sim", "qim-jpeg-sim",
+                         "qim-jpeg-dither-sim", "dc-qim-jpeg-sim", "stdm-jpeg-sim"]:
         options.embsim.qim()
 
     #elif sys.argv[1] == "adversarial-adaptive-sim":

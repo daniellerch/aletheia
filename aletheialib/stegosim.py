@@ -32,11 +32,13 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 JPEG_METHODS = ["j_uniward", "j_uniward_color", "j_mipod", "j_mipod_color",
                 "ebs", "ebs_color", "ued", "ued_color", "nsf5", "nsf5_color",
-                "steghide", "outguess", "f5"]
+                "steghide", "outguess", "f5",
+                "qim_jpeg", "qim_jpeg_dither", "dc_qim_jpeg", "stdm_jpeg"]
 
 EMB_FN_SAVING_METHODS = ["j-uniward", "j-uniward-color", "j-mipod", 
 "j-mipod-color", "ebs", "ebs-color", "ued", "ued-color", "nsf5", "nsf5-color",
-"f5", "outguess", "steganogan", "steghide" ]
+"f5", "outguess", "steganogan", "steghide",
+"qim-jpeg", "qim-jpeg-dither", "dc-qim-jpeg", "stdm-jpeg" ]
 
 def is_compatible(name, path):
     """ JPEG simulators need JPEG images and spatial ones need bitmaps """
@@ -622,6 +624,120 @@ def qim_dwt(path, payload, delta=QIM_DELTA):
     X, Y = _qim_read(path)
     Ys, _ = qim_dwt_embed(Y, payload, float(delta), _qim_rng())
     return _qim_write(X, Y, Ys)
+
+# JPEG variants: the same schemes on the quantized luminance coefficients of
+# a JPEG file (mid frequencies, 3 <= u+v <= 5), which is how robust JPEG
+# steganography survives a recompression: a step of delta quantization steps
+# keeps the bit while the new quantization step is small enough. The step is
+# an even integer, the dither of each coefficient an integer and the result
+# is rounded to an integer, so the output is a JPEG with the same
+# quantization tables.
+# QIM_JPEG_DELTA 4: the coefficients that carry a bit end in 4Z (bit 0) or
+# 4Z+2 (bit 1). DC-QIM and STDM need larger steps, since the rounding to an
+# integer adds noise to the partial move (DC-QIM) or to the projection (STDM).
+QIM_JPEG_DELTA = 4
+DC_QIM_JPEG_DELTA = 8
+STDM_JPEG_DELTA = 8
+
+def jpeg_blocks(C):
+    """ Coefficient array of jpeg_read (8x8 blocks in place) as an array
+        (rows, cols, 8, 8) of its whole blocks """
+    h, w = C.shape[0]//8*8, C.shape[1]//8*8
+    return C[:h,:w].reshape(h//8, 8, w//8, 8).transpose(0, 2, 1, 3)
+
+def _jpeg_unblocks(B, C):
+    Z = C.copy()
+    h, w = B.shape[0]*8, B.shape[1]*8
+    Z[:h,:w] = B.transpose(0, 2, 1, 3).reshape(h, w)
+    return Z
+
+def qim_jpeg_coefficients(C):
+    """ The coefficients the JPEG QIM simulators use, in their order """
+    B = jpeg_blocks(C)
+    return np.stack([B[:,:,u,v] for u, v in QIM_DCT_BAND], axis=-1).reshape(-1)
+
+def _jpeg_even_delta(delta):
+    delta = int(round(float(delta)))
+    if delta < 2 or delta % 2:
+        raise ValueError("delta must be an even integer of at least 2 for JPEG")
+    return delta
+
+def qim_jpeg_embed(C, payload, delta, dithered, alpha, rng):
+    """ QIM, DM or DC-QIM in the quantized mid-frequency coefficients C
+        (luminance, as read by jpeg_read). Returns the new coefficients and
+        the key """
+    B = jpeg_blocks(C).astype(np.float64)
+    band = np.stack([B[:,:,u,v] for u, v in QIM_DCT_BAND], axis=-1)
+    flat = band.reshape(-1)
+    pos = _qim_select(flat.size, payload, rng)
+    bits = rng.integers(0, 2, size=pos.size)
+    dither = rng.integers(0, delta, size=pos.size).astype(np.float64) if dithered \
+             else np.zeros(pos.size)
+    flat[pos] = np.round(_qim_quantize(flat[pos], bits, delta, dither, alpha))
+    band = flat.reshape(band.shape)
+    for i, (u, v) in enumerate(QIM_DCT_BAND):
+        B[:,:,u,v] = band[:,:,i]
+    return _jpeg_unblocks(B, C), {"pos": pos, "bits": bits, "dither": dither}
+
+def stdm_jpeg_embed(C, payload, delta, rng):
+    """ STDM in the quantized mid-frequency coefficients: one bit per block.
+        After rounding the vector to integers, the projection is checked and,
+        if the bit would be decoded wrong, moved again """
+    B = jpeg_blocks(C).astype(np.float64)
+    band = np.stack([B[:,:,u,v] for u, v in QIM_DCT_BAND], axis=-1)
+    V = band.reshape(-1, len(QIM_DCT_BAND))
+    pos = _qim_select(V.shape[0], payload, rng)
+    U = rng.normal(size=(pos.size, V.shape[1]))
+    U /= np.linalg.norm(U, axis=1, keepdims=True)
+    bits = rng.integers(0, 2, size=pos.size)
+    dither = rng.uniform(0, delta, size=pos.size)
+    W = V[pos]
+    p = np.sum(W*U, axis=1)
+    target = _qim_quantize(p, bits, delta, dither)
+    W2 = np.round(W + (target-p)[:,None]*U)
+    for _ in range(8):
+        wrong = qim_decode(np.sum(W2*U, axis=1), delta, dither) != bits
+        if not wrong.any():
+            break
+        # Move the coefficient with the largest weight in the direction that
+        # brings the projection back to the target
+        r = target[wrong] - np.sum(W2[wrong]*U[wrong], axis=1)
+        k = np.argmax(np.abs(U[wrong]), axis=1)
+        rows = np.flatnonzero(wrong)
+        W2[rows, k] += np.sign(r*U[rows, k])
+    V[pos] = W2
+    band = V.reshape(band.shape)
+    for i, (u, v) in enumerate(QIM_DCT_BAND):
+        B[:,:,u,v] = band[:,:,i]
+    return _jpeg_unblocks(B, C), {"pos": pos, "bits": bits, "dither": dither, "U": U}
+
+def _qim_jpeg(path, payload, dst_path, embed):
+    """ Reads the luminance coefficients, embeds and writes the JPEG """
+    if not utils.is_jpeg_file(path):
+        raise ValueError("a JPEG image is needed: "+path)
+    C = octave_interface._jpeg_luma_many([path])[0]
+    Cs, _ = embed(np.asarray(C, dtype=np.float64))
+    octave_interface.jpeg_write_luma(path, Cs, dst_path)
+
+def qim_jpeg(path, payload, dst_path, delta=QIM_JPEG_DELTA):
+    d = _jpeg_even_delta(delta)
+    _qim_jpeg(path, payload, dst_path,
+              lambda C: qim_jpeg_embed(C, payload, d, False, 1.0, _qim_rng()))
+
+def qim_jpeg_dither(path, payload, dst_path, delta=QIM_JPEG_DELTA):
+    d = _jpeg_even_delta(delta)
+    _qim_jpeg(path, payload, dst_path,
+              lambda C: qim_jpeg_embed(C, payload, d, True, 1.0, _qim_rng()))
+
+def dc_qim_jpeg(path, payload, dst_path, delta=DC_QIM_JPEG_DELTA):
+    d = _jpeg_even_delta(delta)
+    _qim_jpeg(path, payload, dst_path,
+              lambda C: qim_jpeg_embed(C, payload, d, True, DC_QIM_ALPHA, _qim_rng()))
+
+def stdm_jpeg(path, payload, dst_path, delta=STDM_JPEG_DELTA):
+    d = _jpeg_even_delta(delta)
+    _qim_jpeg(path, payload, dst_path,
+              lambda C: stdm_jpeg_embed(C, payload, d, _qim_rng()))
 # }}}
 
 # {{{ adversarial_adaptive()
@@ -800,6 +916,14 @@ def embedding_fn(name):
         return stdm_dct
     if name=="qim-dwt-sim":
         return qim_dwt
+    if name=="qim-jpeg-sim":
+        return qim_jpeg
+    if name=="qim-jpeg-dither-sim":
+        return qim_jpeg_dither
+    if name=="dc-qim-jpeg-sim":
+        return dc_qim_jpeg
+    if name=="stdm-jpeg-sim":
+        return stdm_jpeg
     #print(f"|{name}|")
     print("Unknown simulator:", name)
     sys.exit(1)

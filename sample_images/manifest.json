@@ -20,8 +20,9 @@
   },
   "qim": {
     "payload": 0.40,
-    "simulators": ["qim-dct-sim", "qim-dct-dither-sim", "dc-qim-dct-sim", "stdm-dct-sim", "qim-dwt-sim"],
-    "delta": "default (16; 40 in stdm-dct-sim)"
+    "spatial": ["qim-dct-sim", "qim-dct-dither-sim", "dc-qim-dct-sim", "stdm-dct-sim", "qim-dwt-sim"],
+    "jpeg": ["qim-jpeg-sim", "qim-jpeg-dither-sim", "dc-qim-jpeg-sim", "stdm-jpeg-sim"],
+    "delta": "default (spatial 16, 40 in stdm-dct-sim; JPEG 4 quantization steps, 8 in dc-qim-jpeg-sim and stdm-jpeg-sim)"
   },
   "bruteforce": {
     "password_file": "passwords.txt",

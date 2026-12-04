@@ -17,7 +17,8 @@ test material; their source identifiers are recorded in `manifest.json`.
 | `pairs/jpeg` | 16 matching JPEG cover/coefficient-change files | `print-dct-diffs`, `split-sets`, ML smoke runs |
 | `pairs/dci` | 16 matching JPEG cover/stego/double-stego files | `split-sets-dci`, DCI workflows |
 | `bruteforce` | F5, Steghide, OutGuess and OpenStego stegos plus a known wordlist | all `brute-force-*` commands |
-| `qim` | 6 PNG covers and 10 stegos of the robust QIM simulators | QIM simulators and their detection |
+| `qim/spatial` | 6 PNG covers and 10 stegos of the robust QIM simulators for bitmaps | QIM simulators and their detection |
+| `qim/jpeg` | 6 JPEG covers and 8 stegos of the robust QIM simulators for JPEG | JPEG QIM simulators and their detection |
 
 ## What each image is
 
@@ -62,12 +63,13 @@ The same six covers as JPEG, with stegos at payload 0.40.
 
 The stegos are random embeddings: making them again gives different files.
 
-### `qim`
+### `qim/spatial`
 
 Robust embedding, as in watermarking: the six covers of `auto` as PNG and two
-stegos of each QIM simulator, at payload 0.40 and with the default step
-(16; 40 in STDM). All of them change only the luminance and keep the message
-after a JPEG recompression of quality 90 (STDM even of quality 75).
+stegos of each QIM simulator for bitmaps, at payload 0.40 and with the
+default step (16; 40 in STDM). All of them change only the luminance and
+keep the message after a JPEG recompression of quality 90 (STDM even of
+quality 75).
 
 | File | What it is |
 | --- | --- |
@@ -78,8 +80,28 @@ after a JPEG recompression of quality 90 (STDM even of quality 75).
 | `00084_stdm-dct.png`, `00312_stdm-dct.png` | spread transform dither modulation, one bit per block (`stdm-dct-sim`) |
 | `00420_qim-dwt.png`, `00604_qim-dwt.png` | QIM in the HL and LH subbands of level 2 of the Haar wavelet (`qim-dwt-sim`) |
 
-The stegos are random embeddings (a new key and message each time). In flat
-areas, the change shows at high zoom as a fine texture of 8x8 blocks.
+In flat areas, the change shows at high zoom as a fine texture of 8x8 blocks.
+
+### `qim/jpeg`
+
+The same six covers as JPEG and two stegos of each QIM simulator for JPEG,
+at payload 0.40 and with the default step in steps of the quantization table
+(4; 8 in DC-QIM and STDM). They change the quantized luminance coefficients
+and keep the quantization tables, so the message survives a recompression
+with the same or a higher quality.
+
+| File | What it is |
+| --- | --- |
+| `NNNNN_cover.jpg` | the cover (the same as `input/jpeg-color`; quality 75: 00124, 00312; 90: 00084, 00604, 00759; 95: 00420) |
+| `00124_qim-jpeg.jpg`, `00084_qim-jpeg.jpg` | QIM without dither: the coefficients that carry a bit end in 4Z or 4Z+2 (`qim-jpeg-sim`) |
+| `00312_qim-jpeg-dither.jpg`, `00604_qim-jpeg-dither.jpg` | dither modulation with a secret integer dither (`qim-jpeg-dither-sim`) |
+| `00759_dc-qim-jpeg.jpg`, `00420_dc-qim-jpeg.jpg` | distortion-compensated QIM, alpha 0.7 (`dc-qim-jpeg-sim`) |
+| `00124_stdm-jpeg.jpg`, `00420_stdm-jpeg.jpg` | spread transform dither modulation, one bit per block (`stdm-jpeg-sim`) |
+
+With quality 75 the steps are large and the change is visible: textures turn
+into a mesh of DCT patterns. With quality 90 or 95 it is hardly visible.
+
+All the QIM stegos are random embeddings (a new key and message each time).
 
 ### `input`
 
@@ -146,6 +168,7 @@ Examples:
 ./aletheia.py auto sample_images/auto/jpeg
 ./aletheia.py j-uniward-color-sim sample_images/input/jpeg-color 0.40 /tmp/aletheia-juniward
 ./aletheia.py qim-dct-dither-sim sample_images/input/spatial-color 0.40 /tmp/aletheia-qim
+./aletheia.py qim-jpeg-sim sample_images/input/jpeg-color 0.40 /tmp/aletheia-qim-jpeg
 ./aletheia.py print-dct-diffs sample_images/pairs/jpeg/cover/00084.jpg sample_images/pairs/jpeg/stego-jpeg-coeff/00084.jpg
 ./aletheia.py split-sets sample_images/pairs/spatial/cover sample_images/pairs/spatial/stego-lsbr /tmp/aletheia-split 4 4 0 symlink
 ./aletheia.py split-sets-dci sample_images/pairs/dci/cover sample_images/pairs/dci/stego sample_images/pairs/dci/double /tmp/aletheia-dci 4 4 0

@@ -295,6 +295,44 @@ def _jpeg_luma_many(paths):
     raise RuntimeError("cannot read the JPEG coefficients")
 # }}}
 
+# {{{ jpeg_write_luma()
+def jpeg_write_luma(src_path, Y, dst_path):
+    """ Writes dst_path as src_path with the luminance DCT coefficients
+        replaced by Y (same quantization tables, Huffman tables and the
+        other components) """
+    check_octave()
+
+    currdir=os.path.dirname(__file__)
+    basedir=os.path.abspath(os.path.join(currdir, os.pardir))
+    m_path=os.path.join(basedir, 'aletheia-cache', 'octave')
+    if not os.path.isfile(os.path.join(m_path, 'jpeg_write.mex')):
+        tb_path=os.path.join(basedir, 'aletheia-cache', 'jpeg_toolbox')
+        subprocess.run(["make"], cwd=tb_path)
+
+    for i in range(3):
+        tmpdir=tempfile.mkdtemp()
+        try:
+            Y_path=tmpdir+"/Y.mat"
+            savemat(Y_path, {"Y": numpy.asarray(Y, dtype=numpy.float64)})
+            m_code=""
+            m_code+="cd("+_q(tmpdir)+");"
+            m_code+="addpath("+_q(m_path)+");"
+            m_code+="warning('off');"
+            m_code+="s=jpeg_read("+_q(os.path.abspath(src_path))+");"
+            m_code+="load("+_q(Y_path)+");"
+            m_code+="s.coef_arrays{1}=Y;"
+            m_code+="jpeg_write(s,"+_q(os.path.abspath(dst_path))+");"
+            m_code+="exit"
+            utils.run_octave(m_code)
+            if os.path.isfile(dst_path) and os.path.getsize(dst_path) > 0:
+                return
+        except Exception:
+            print("Error, retry!", src_path)
+        finally:
+            shutil.rmtree(tmpdir)
+    raise RuntimeError("cannot write the JPEG coefficients: "+dst_path)
+# }}}
+
 # {{{ _attack()
 def _attack(attack_name, path, params={}):
 
