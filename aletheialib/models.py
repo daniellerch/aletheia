@@ -1104,7 +1104,6 @@ def _dci_variant_plan(n_patches):
     Every patch is used at least once. If there are fewer than
     DCI_MIN_VARIANTS patches, the remaining variants are obtained by
     cycling over the patches with the next transformation.
-    Same plan as StegoScan (buildDciVariantPlan).
     """
     if n_patches >= DCI_MIN_VARIANTS:
         return [(p, (0, 0, 0)) for p in range(n_patches)]

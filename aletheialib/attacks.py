@@ -767,7 +767,7 @@ def _filter_channels(I, kernel):
 # {{{ high_pass_filter()
 def high_pass_filter(input_image, output_image, gain=1):
     """ Magnitude of 8 times each pixel minus its 8 neighbors, per channel,
-        times gain. Same filter as the StegoScan bit-plane viewer """
+        times gain """
 
     I = imread(input_image)
     kernel = np.array([[-1, -1, -1],
@@ -1072,8 +1072,6 @@ def eof_extract(input_image, output_data):
 # }}}
 
 # {{{ appended_data()
-# StegoScan implements the same check (appendedDataResult in app.js): keep the
-# signatures, the text rule and the camera trailers identical in both.
 APPENDED_SIGNATURES = [
     (0, b"PK\x03\x04", "ZIP archive (or a ZIP-based document)"),
     (0, b"PK\x05\x06", "ZIP archive (empty)"),
@@ -1172,8 +1170,6 @@ def appended_data(path):
             "camera": _camera_trailer(raw, data)}
 
 # {{{ metadata_findings()
-# StegoScan implements the same check (metadataFindings in app.js): keep the
-# rules, thresholds and messages identical in both.
 METADATA_LARGE = 1024    # bytes of a comment or text chunk considered large
 METADATA_BASE64_RUN = 200 # base64/hex-like characters in a row
 
@@ -1421,9 +1417,6 @@ def appended_data_message(info):
 
 
 # {{{ lsb_messages()
-# StegoScan implements the same search (lsbMessages in app.js): keep the
-# layouts, the signatures and the text rule identical in both.
-#
 # Simple LSB tools write the message sequentially from the first pixel. The
 # bits are read in each layout: bits per value (1: bit 0; 2: bits 1-0),
 # channels (R, G, B, RGB, BGR; A, RGBA and BGRA with alpha), pixel order

@@ -81,10 +81,11 @@ Notes:
   used. Each set is split at random into 1000 images for validation, 1000
   for testing and the rest for training.
 - **Payload.** Each stego image carries a random payload: between 0.10 and
-  0.50 for the methods that are harder to detect, and between 0.05 and 0.50
-  for the easier ones. The payload is in bits
-  per pixel in the spatial domain and in bits per nonzero AC coefficient in
-  JPEG.
+  0.50 for the adaptive methods and nsF5 (S-UNIWARD, J-UNIWARD, J-UNIWARD +
+  Wiener filter, HILL, HILL and S-UNIWARD, J-MiPOD and nsF5), and between
+  0.05 and 0.50 for the rest (Steghide, OutGuess, LSB replacement, LSB
+  matching and SteganoGAN). The payload is in bits per pixel in the spatial
+  domain and in bits per nonzero AC coefficient in JPEG.
 - **A and B models.** The A model is trained with cover and stego images.
   The B model is trained with stego images and the same images embedded
   again with the same method (double stego). The pair is used by DCI.
@@ -301,29 +302,31 @@ not use them.
 SRM features [[3](#references)] with an ensemble classifier
 [[4](#references)], trained with the grayscale BOSSbase 1.01 images
 [[8](#references)] (10000), 90% for training and 10% for validation, with
-a fixed payload. The `b` and `c` versions are other trainings of the same
-model. They are used with `e4s-predict`; `auto` does not use them.
+a fixed payload. The models without a letter classify cover against stego;
+the `b` models, stego against double stego (the stego embedded again), and
+the `c` models, double stego against triple stego. They are used with
+`e4s-predict`; `auto` does not use them.
 
-| Model | Validation accuracy |
-|-------|--------------------:|
-| e4s_srm_bossbase_lsbr0.40_gs | 0.99 |
-| e4s_srm_bossbase_lsbr0.20_gs | 0.95 |
-| e4s_srm_bossbase_lsbr0.10_gs | 0.92 |
-| e4s_srm_bossbase_lsbr0.05_gs | 0.87 |
-| e4s_srm_bossbase_lsbm0.40_gs | 0.98 |
-| e4s_srm_bossbase_lsbm0.40b_gs | 0.98 |
-| e4s_srm_bossbase_lsbm0.40c_gs | 0.96 |
-| e4s_srm_bossbase_lsbm0.20_gs | 0.96 |
-| e4s_srm_bossbase_lsbm0.20b_gs | 0.94 |
-| e4s_srm_bossbase_lsbm0.20c_gs | 0.94 |
-| e4s_srm_bossbase_lsbm0.10_gs | 0.91 |
-| e4s_srm_bossbase_lsbm0.10b_gs | 0.91 |
-| e4s_srm_bossbase_lsbm0.10c_gs | 0.91 |
-| e4s_srm_bossbase_lsbm0.05_gs | 0.88 |
-| e4s_srm_bossbase_lsbm0.05b_gs | 0.87 |
-| e4s_srm_bossbase_lsbm0.05c_gs | 0.86 |
-| e4s_srm_bossbase_hill0.40_gs | 0.72 |
-| e4s_srm_bossbase_uniw0.40_gs | 0.77 |
+| Model | Classes | Validation accuracy |
+|-------|---------|--------------------:|
+| e4s_srm_bossbase_lsbr0.40_gs | cover / stego | 0.99 |
+| e4s_srm_bossbase_lsbr0.20_gs | cover / stego | 0.95 |
+| e4s_srm_bossbase_lsbr0.10_gs | cover / stego | 0.92 |
+| e4s_srm_bossbase_lsbr0.05_gs | cover / stego | 0.87 |
+| e4s_srm_bossbase_lsbm0.40_gs | cover / stego | 0.98 |
+| e4s_srm_bossbase_lsbm0.40b_gs | stego / double | 0.98 |
+| e4s_srm_bossbase_lsbm0.40c_gs | double / triple | 0.96 |
+| e4s_srm_bossbase_lsbm0.20_gs | cover / stego | 0.96 |
+| e4s_srm_bossbase_lsbm0.20b_gs | stego / double | 0.94 |
+| e4s_srm_bossbase_lsbm0.20c_gs | double / triple | 0.94 |
+| e4s_srm_bossbase_lsbm0.10_gs | cover / stego | 0.91 |
+| e4s_srm_bossbase_lsbm0.10b_gs | stego / double | 0.91 |
+| e4s_srm_bossbase_lsbm0.10c_gs | double / triple | 0.91 |
+| e4s_srm_bossbase_lsbm0.05_gs | cover / stego | 0.88 |
+| e4s_srm_bossbase_lsbm0.05b_gs | stego / double | 0.87 |
+| e4s_srm_bossbase_lsbm0.05c_gs | double / triple | 0.86 |
+| e4s_srm_bossbase_hill0.40_gs | cover / stego | 0.72 |
+| e4s_srm_bossbase_uniw0.40_gs | cover / stego | 0.77 |
 
 There is also `e4s_srm_bossbase_wow0.40_gs` (WOW [[19](#references)],
 payload 0.40), without a recorded accuracy.
