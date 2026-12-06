@@ -128,7 +128,7 @@ Metadata: nothing suspicious
    * [Training models for Aletheia](https://daniellerch.me/stego/aletheia/current/training-en/).
 - [Documentation for Aletheia v0.3](https://daniellerch.me/stego/aletheia/v03/intro-en/)
 
-- [Available models](/aletheia-models/README.md)
+- [Models: training and measured performance](/README-MODELS.md)
 - [Measured performance of the attacks](/README-ATTACKS.md)
 - [External resources](/EXTERNAL.md)
 - [How to cite Aletheia?](/CITING.md)

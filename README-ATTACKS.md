@@ -7,7 +7,7 @@ after the end of the image and in the metadata, the search of messages
 written sequentially in the LSBs, the JPEG compatibility attack, the
 detection of robust steganography (QIM) and the search of data in the
 transparent pixels and in the alpha channel. The trained models are
-documented in [aletheia-models](aletheia-models/README.md).
+documented in [README-MODELS](README-MODELS.md).
 
 All the numbers were measured between 2026-12-01 and 2026-12-06 with the code of this
 repository, with the default thresholds of each command, unless stated
