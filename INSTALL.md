@@ -111,3 +111,19 @@ COMMANDS:
 
 
 
+
+### Tab completion (bash)
+
+The commands of Aletheia can be completed with the Tab key. Load the
+completion script in the shell:
+
+```bash
+$ source aletheia-completion.bash
+```
+
+To have it in every shell, add that line, with the full path of the file,
+to `~/.bashrc`. Then `./aletheia.py tra<Tab>` completes
+`transparency-check` and `transparency-extract`, the simulator of `dci` and
+`dci-si` completes the `*-sim` commands, and the other arguments complete
+file names. The list of commands is read from the `aletheia.py` that is
+run, so it is always that of the current version.
