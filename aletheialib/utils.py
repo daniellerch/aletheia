@@ -262,6 +262,14 @@ _ = x.numpy()
 # }}}
 
 # {{{ download_octave_code()
+def _license_not_accepted(local_license_file, message):
+    """ The license is downloaded to show it: without acceptance it is
+        removed, so the cache only keeps the licenses of the code it has """
+    if os.path.isfile(local_license_file):
+        os.remove(local_license_file)
+    print(message)
+    sys.exit(1)
+
 def download_octave_code(method):
 
     currdir=os.path.dirname(__file__)
@@ -300,8 +308,7 @@ def download_octave_code(method):
     while r not in ["y", "n"]:
         r = input("Do you agree? (y/n): ")
         if r == "n":
-            print("The terms have not been accepted\n")
-            sys.exit(1)
+            _license_not_accepted(local_license_file, "The terms have not been accepted\n")
         elif r == "y":
             break
 
@@ -309,8 +316,7 @@ def download_octave_code(method):
     try:
         urllib.request.urlretrieve(remote_octave_file, local_octave_file)
     except:
-        print("Error,", method, "code cannot be downloaded")
-        sys.exit(1)
+        _license_not_accepted(local_license_file, f"Error, {method} code cannot be downloaded")
 
 # }}}
 
@@ -370,8 +376,7 @@ def download_octave_jpeg_toolbox():
     while r not in ["y", "n"]:
         r = input("Do you accept the license? (y/n): ")
         if r == "n":
-            print("The license has not been accepted\n")
-            sys.exit(1)
+            _license_not_accepted(local_license_file, "The license has not been accepted\n")
         elif r == "y":
             break
 
@@ -501,8 +506,7 @@ def download_e4s():
     while r not in ["y", "n"]:
         r = input("Do you accept the license? (y/n): ")
         if r == "n":
-            print("The license has not been accepted\n")
-            sys.exit(1)
+            _license_not_accepted(local_license_file, "The license has not been accepted\n")
         elif r == "y":
             break
 

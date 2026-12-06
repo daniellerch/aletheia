@@ -1129,10 +1129,15 @@ _XMP_PREFIXES = (b"http://ns.adobe.com/xap/1.0/\x00",
                  b"http://ns.adobe.com/xmp/extension/\x00")
 _XMP_CONTAINER_KEYS = (b"MotionPhoto", b"MicroVideo", b"Container:Directory")
 
+APPENDED_WHITESPACE_MAX = 2
+
 def _camera_trailer(raw, data):
-    """ Description of a trailer that cameras and phones add, or None """
+    """ Description of a trailer that cameras, phones or other tools add, or
+        None """
     if data.count(0) == len(data):
         return "zero padding"
+    if len(data) <= APPENDED_WHITESPACE_MAX and all(b in b" \t\r\n" for b in data):
+        return "a line ending or whitespace, as some tools write"
     if data[-4:] == b"SEFT":
         return "Samsung metadata trailer (SEF)"
     if raw[:2] != b"\xFF\xD8":
@@ -1188,6 +1193,9 @@ _PNG_KNOWN_CHUNKS = {
     b"acTL", b"fcTL", b"fdAT", b"oFFs", b"pCAL", b"sCAL", b"sTER", b"gIFg",
     b"gIFx", b"dSIG", b"caBX", b"iDOT", b"vpAg",
 }
+# Chunks of other programs, known when they have this size: caNv (canvas
+# size and position, four 32-bit integers) of GNOME screenshots
+_PNG_KNOWN_CHUNK_SIZES = {b"caNv": 16}
 _PNG_SKIPPED_TEXT_KEYS = (b"XML:com.adobe.xmp", b"Raw profile type")
 _GIF_KNOWN_APPS = (b"NETSCAPE2.0", b"ANIMEXTS1.0", b"XMP DataXMP", b"ICCRGBG1012")
 _GD_JPEG_COMMENT = b"CREATOR: gd-jpeg v1.0"
@@ -1238,6 +1246,9 @@ def _embedded_content(data):
     run = _longest_base64_run(data)
     if run >= METADATA_BASE64_RUN:
         return ("warn", f"a base64/hex-like string of {run} characters")
+    # Text padded with zeros (some encoders write a fixed-size comment) is
+    # judged without the padding
+    data = data.rstrip(b"\x00")
     head = data[:4096]
     printable = sum(1 for b in head if 32 <= b < 127 or b in (9, 10, 13) or b >= 128)
     if len(data) >= 64 and printable < 0.95*len(head):
@@ -1285,6 +1296,15 @@ def _jpeg_metadata_findings(raw):
                                      "used by F5 and Stegosuite", None))
     return findings
 
+def _drawio_diagram(text):
+    """ A whole diagram of draw.io (diagrams.net), which it stores in an
+        'mxfile' text chunk, as XML or URL-encoded XML """
+    from urllib.parse import unquote_to_bytes
+    text = text.strip()
+    if text.startswith(b"%3Cmxfile"):
+        text = unquote_to_bytes(text).strip()
+    return text.startswith(b"<mxfile") and text.endswith(b"</mxfile>")
+
 def _png_metadata_findings(raw):
     import zlib
     findings = []
@@ -1312,9 +1332,11 @@ def _png_metadata_findings(raw):
                         text = zlib.decompress(text)
             except Exception:
                 text = rest
+            if key == b"mxfile" and _drawio_diagram(text):
+                continue
             name = key.decode("latin-1", "replace")
             findings += _text_findings(f"PNG text chunk '{name}'", text)
-        elif ctype not in _PNG_KNOWN_CHUNKS:
+        elif ctype not in _PNG_KNOWN_CHUNKS and _PNG_KNOWN_CHUNK_SIZES.get(ctype) != length:
             name = ctype.decode("latin-1", "replace")
             content = _embedded_content(data)
             if content and content[0] == "danger":
@@ -1391,7 +1413,7 @@ def appended_data_message(info):
         return "No data after the end of the image"
     if info["camera"]:
         return (f"{info['size']} bytes after the end of the image: "
-                f"{info['camera']}. Usually added by the camera, not hidden data")
+                f"{info['camera']}. Usually added by the camera or the encoder, not hidden data")
     return (f"Hidden data found after the end of the image: {info['size']} "
             f"bytes at offset {info['offset']}, {info['kind']}")
 # }}}

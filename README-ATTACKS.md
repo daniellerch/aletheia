@@ -284,12 +284,14 @@ Commands `eof-check` and `metadata-check` (also run by `auto`).
 |--------|---------|--------------------|-----------------------------------|----------------------|
 | ALASKA2 (JPEG) | 500 | 0 | 0 | 0 |
 | DIV2K-200 (PNG) | 200 | 0 | 0 | 0 |
-| Images of an Ubuntu system, `/usr/share` (JPEG, PNG, GIF) | 17192 | 0 | 0 | 9 |
+| Images of an Ubuntu system, `/usr/share` (JPEG, PNG, GIF) | 17193 | 0 | 0 | 0 |
 
-The positives on the system images are not hidden data: four PNG diagrams of draw.io,
-which store the diagram in an `mxfile` text chunk, four PNG files with an
-unknown `caNv` chunk and a texture of GIMP with a binary JPEG comment.
-Both commands are exact by construction for the cases they look for (a
+Some data that other programs write is recognized, so that it is not
+reported: the diagrams of draw.io (a whole diagram in an `mxfile` text
+chunk), the `caNv` chunk of 16 bytes of GNOME screenshots (canvas size and
+position), the zeros that pad a text comment (as the Xing encoder writes
+it) and one or two bytes of whitespace or a line ending after the image.
+Before, these gave 9 suspicious images out of 17192 in `/usr/share`. Both commands are exact by construction for the cases they look for (a
 ZIP after the image, or in a comment, is always found), so only their false
 positives are measured. They have not been measured with photographs of
 mobile phones, which add data after the image (MPF, gain maps, motion
