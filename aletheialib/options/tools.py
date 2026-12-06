@@ -577,8 +577,8 @@ def transparency_extract():
             print("Unknown layout:", layout)
             sys.exit(1)
         data = aletheialib.attacks.transparent_stream(I, layout)
-        info = (f"no message found, {len(data)} bytes of the "
-                f"{aletheialib.attacks.transparent_layout_description(layout)}")
+        info = (f"no message found; the "
+                f"{aletheialib.attacks.transparent_layout_description(layout)} ({len(data)} bytes)")
     with open(sys.argv[3], "wb") as f:
         f.write(data)
     print("Saved to", sys.argv[3]+":", info)

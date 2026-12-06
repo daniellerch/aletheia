@@ -1806,7 +1806,7 @@ def transparent_messages(I):
         r = _lsb_find(d)
         if r and r[1] == "text" and layout.startswith("bytes,"):
             t = np.frombuffer(d[r[0]:r[0]+_lsb_text(d, r[0])[0]], np.uint8).astype(int)
-            step = len(layout.split(",")[1])
+            step = 1 if ",gray," in layout else 3
             if len(t) <= step or np.abs(t[step:] - t[:-step]).mean() < TRANSPARENT_TEXT_STEP:
                 r = None
         if r:

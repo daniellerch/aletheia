@@ -408,7 +408,7 @@ messages, rows from the top): median 0.98 at 0.001 and 0.002 (10-90%:
 Missed messages lie in areas where WS has no signal (saturated or flat) or
 in very noisy textures. It is not designed for a message in a single
 channel of a color image (the three channels are added) or written in more
-than one bit per sample. About 0.3 s per 512x512 image.
+than one bit per sample.
 
 
 ## JPEG compatibility
@@ -469,7 +469,7 @@ more, or 100, whose JPEG history cannot be seen). The five images of the
 other sets that come from a JPEG are two photographs of DIV2K and CLIC
 professional (crops 0507 and ugur-gurcuoglu-98840) that were saved as JPEG
 of quality 71 and edited afterwards: the attack is right that the pixels
-were modified. About 1-2 s per image of 512x512.
+were modified.
 
 
 ## Robust steganography (QIM)
@@ -596,8 +596,6 @@ the dithered variants. These need a trained model: the dither makes the
 coefficients look like those of a cover, and the calibration by cropping
 and recompressing, which would give the reference histogram, is itself
 changed by the large QIM steps.
-
-About 1 s per uncompressed image of 512x512 and 0.6 s per JPEG file.
 
 
 ## Transparent pixels and alpha channel
