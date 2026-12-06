@@ -335,6 +335,12 @@ def main():
     elif sys.argv[1] == "lsb-extract":
         options.tools.lsb_extract()
 
+    elif sys.argv[1] == "transparency-check":
+        options.tools.transparency_check()
+
+    elif sys.argv[1] == "transparency-extract":
+        options.tools.transparency_extract()
+
     elif sys.argv[1] == "print-metadata":
         options.tools.print_metadata()
 

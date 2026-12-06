@@ -88,14 +88,18 @@ def exif(filename):
 def spa(filename, channel=0): 
     return spa_image(imread(filename), channel)
 
-def spa_image(image, channel=0):
+def spa_image(image, channel=0, mask=None):
+    """ With a mask (HxW), only the pairs of pixels of the mask """
     if image.ndim == 3:
         I = image[:,:,channel or 0]
     else:
         I = image
 
-    r = I[:-1,:]
-    s = I[1:,:]
+    if mask is None:
+        mask = np.ones(I.shape, bool)
+    pairs = mask[:-1,:] & mask[1:,:]
+    r = I[:-1,:][pairs]
+    s = I[1:,:][pairs]
 
     # we only care about the lsb of the next pixel
     lsb_is_zero = np.equal(np.bitwise_and(s, 1), 0)
@@ -111,7 +115,7 @@ def spa_image(image, channel=0):
     y = np.sum(np.logical_or(np.logical_and(lsb_is_zero, r_greater_than_s),
                              np.logical_and(lsb_non_zero, r_less_than_s)).astype(int))
 
-    k = np.sum(np.equal(msb[:-1,:], msb[1:,:]).astype(int))
+    k = np.sum(np.equal(msb[:-1,:], msb[1:,:])[pairs].astype(int))
 
     a=2*k
     b=2*(2*x-r.size)
@@ -142,10 +146,11 @@ def _local_variance(X):
     s2 = ndimage.uniform_filter(X*X, 3)
     return (s2 - s*s)[1:-1, 1:-1]
 
-def ws_image(X):
+def ws_image(X, mask=None):
     """ Weighted Stego-image payload estimate (2*beta) of one channel, with the
         moderated weights of Ker & Böhme (Revisiting Weighted Stego-Image
-        Steganalysis, SPIE 2008).
+        Steganalysis, SPIE 2008). With a mask (HxW), only the pixels whose
+        3x3 neighbourhood is in the mask.
 
         Pixels whose 3x3 neighbourhood contains a value of the pairs 0-1 or
         254-255 are left out: in saturated areas the cover prediction is
@@ -159,6 +164,8 @@ def ws_image(X):
     w = 1/(5 + _local_variance(S))
     saturated = (ndimage.maximum_filter(S, 3) >= 254) | (ndimage.minimum_filter(S, 3) <= 1)
     keep = ~saturated[1:-1, 1:-1]
+    if mask is not None:
+        keep &= ndimage.minimum_filter(np.asarray(mask, np.uint8), 3)[1:-1, 1:-1] > 0
     if keep.mean() < 0.05:
         return 0.0
     w = w*keep
@@ -210,7 +217,7 @@ WS_SEQ_ORDERS = {"rows": lambda A: A.reshape(-1),
                  "rows-bottom-up": lambda A: A[::-1].reshape(-1),
                  "columns": lambda A: A.T.reshape(-1)}
 
-def _ws_terms(X):
+def _ws_terms(X, mask=None):
     """ WS term and weight of every pixel of one channel, as in ws_image()
         but with the border pixels predicted by reflection """
     S = np.pad(np.asarray(X, dtype=float), 1, mode="symmetric")
@@ -221,6 +228,9 @@ def _ws_terms(X):
     w = 1/(5 + m2 - m*m)
     saturated = (ndimage.maximum_filter(S, 3) >= 254) | (ndimage.minimum_filter(S, 3) <= 1)
     w = w*~saturated[1:-1, 1:-1]
+    if mask is not None:
+        M = np.pad(np.asarray(mask, np.uint8), 1, mode="symmetric")
+        w = w*(ndimage.minimum_filter(M, 3)[1:-1, 1:-1] > 0)
     X_hat = 0.25*(-S[:-2, :-2] - S[2:, :-2] - S[2:, 2:] - S[:-2, 2:]
                   + 2*(S[1:-1, :-2] + S[1:-1, 2:] + S[:-2, 1:-1] + S[2:, 1:-1]))
     return w*(C - X_hat)*(C - Cbar), w
@@ -239,9 +249,10 @@ def _ws_prefix_scan(r, w, r2):
     k = int(np.argmax(z))
     return float(z[k]), k+1, float(prefix[k]), float(rest[k])
 
-def ws_sequential(I):
+def ws_sequential(I, mask=None):
     """ Looks for a message written sequentially in the LSBs from the first
-        pixel of a gray (HxW) or color (HxWx3) image. Returns a dict with the
+        pixel of a gray (HxW) or color (HxWx3) image (with a mask, only its
+        pixels). Returns a dict with the
         statistic ("z"), the scan "order" of its peak, the "pixels" and
         "samples" of the prefix, the WS estimates of the prefix and of the
         rest, and "found" """
@@ -249,7 +260,7 @@ def ws_sequential(I):
     planes = [I] if I.ndim == 2 else [I[:,:,c] for c in range(3)]
     R = W = R2 = 0
     for X in planes:
-        r, w = _ws_terms(X)
+        r, w = _ws_terms(X, mask)
         R, W, R2 = R + r, W + w, R2 + r*r
     best = dict(z=0.0, order=None, pixels=0, prefix=0.0, rest=0.0)
     if I.shape[0]*I.shape[1] >= 2:
@@ -295,13 +306,13 @@ LSBR_ONE_THRESHOLD = 0.3
 LSBR_AUMP_COLOR = 0
 LSBR_NEGATIVE = -0.1
 
-def lsbr_estimates(I):
+def lsbr_estimates(I, mask=None):
     """ WS payload estimates and AUMP statistics of each channel of a gray
-        (HxW) or color (HxWx3) image """
+        (HxW) or color (HxWx3) image; with a mask, only its pixels """
     I = np.asarray(I)
     planes = [I] if I.ndim == 2 else [I[:,:,c] for c in range(3)]
-    payloads = [ws_image(X) for X in planes]
-    aump_stats = [aump_image(X)[0] for X in planes]
+    payloads = [ws_image(X, mask) for X in planes]
+    aump_stats = [aump_image(X, mask=mask)[0] for X in planes]
     return payloads, aump_stats
 
 def lsbr_decision(payloads, aump_stats):
@@ -330,7 +341,7 @@ def lsbr_decision(payloads, aump_stats):
 # statistic is not N(0,1) on real covers, so it is not used as a p-value.
 AUMP_THRESHOLD = 3
 
-def aump_image(X, m=16, d=5):
+def aump_image(X, m=16, d=5, mask=None):
     """ AUMP detector for LSB replacement in one channel (L. Fillatre,
         Adaptive Steganalysis of Least Significant Bit Replacement in
         Grayscale Natural Images, IEEE TSP 2011). Port of the public domain
@@ -343,9 +354,13 @@ def aump_image(X, m=16, d=5):
         The payload is the same weighted sum normalized by the weights, as in
         WS, corrected for the leverage of the local fit (the fit includes the
         pixel, so it keeps only 1-h of its change). It tends to underestimate
-        by 10-15 % (weights are computed on the stego image) """
+        by 10-15 % (weights are computed on the stego image). With a mask
+        (HxW), the blocks with pixels out of it are skipped too """
     X = np.asarray(X, dtype='float64')
     X = X[:, :X.shape[1]//m*m]
+    out = None
+    if mask is not None:
+        out = ~np.asarray(mask, bool)[:, :X.shape[1]].reshape(-1, m).T
     q = d+1
     x1 = np.arange(1, m+1)/m
     H = np.stack([x1**i for i in range(q)], axis=1)
@@ -359,6 +374,8 @@ def aump_image(X, m=16, d=5):
     sig2 = np.maximum(np.sum((Y-Ypred)**2, axis=0)/(m-q), 1.0)
 
     keep = ~np.any((Y == 0) | (Y == 255), axis=0)
+    if out is not None:
+        keep &= ~np.any(out, axis=0)
     if not np.any(keep):
         return float("nan"), float("nan")   # nothing to analyze
     Y, Ypred, sig2 = Y[:, keep], Ypred[:, keep], sig2[keep]
@@ -392,10 +409,11 @@ def window_smoothness(windows):
 # }}}
 
 # {{{ difference()
-def difference(I, mask, rows_per_chunk=256):
+def difference(I, mask, rows_per_chunk=256, valid=None):
     """ R-S over the overlapping windows of I with top-left corners in
-        range(m-x) x range(n-y). Rows are processed in chunks to bound
-        the memory used by the window stack. """
+        range(m-x) x range(n-y); with valid (HxW), only the windows inside
+        it. Rows are processed in chunks to bound the memory used by the
+        window stack. """
     cmask = -mask
     cmask[mask > 0] = 0
     abs_mask = np.abs(mask)
@@ -403,15 +421,20 @@ def difference(I, mask, rows_per_chunk=256):
     m, n = I.shape
 
     windows = sliding_window_view(I, (x, y))[:m-x, :n-y]
+    inside = None
+    if valid is not None:
+        inside = sliding_window_view(np.asarray(valid, bool), (x, y))[:m-x, :n-y].all(axis=(-2, -1))
     R = S = 0
     for start in range(0, windows.shape[0], rows_per_chunk):
         w = windows[start:start+rows_per_chunk]
         flipped = ((w + cmask) ^ abs_mask) - cmask
         sign = np.sign(window_smoothness(flipped) - window_smoothness(w))
+        if inside is not None:
+            sign = sign[inside[start:start+rows_per_chunk]]
         R += np.count_nonzero(sign == 1)
         S += np.count_nonzero(sign == -1)
 
-    N = windows.shape[0] * windows.shape[1]
+    N = windows.shape[0] * windows.shape[1] if inside is None else max(int(inside.sum()), 1)
     return float(R)/N - float(S)/N
 # }}}
 
@@ -419,20 +442,22 @@ def difference(I, mask, rows_per_chunk=256):
 def rs(filename, channel=0):
     return rs_image(np.asarray(imread(filename)), channel)
 
-def rs_image(image, channel=0):
+def rs_image(image, channel=0, mask=None):
+    """ With a mask (HxW), only the windows inside it """
     if image.ndim == 3:
         I = image[:,:,channel or 0]
     else:
         I = image
     I = I.astype(int)
+    valid = mask
 
     mask = np.array( [[0, 0, 0], [0, 1, 0], [0, 0, 0]] )
-    d0 = difference(I, mask)
-    d1 = difference(I^1, mask)
+    d0 = difference(I, mask, valid=valid)
+    d1 = difference(I^1, mask, valid=valid)
 
     mask = -mask
-    n_d0 = difference(I, mask)
-    n_d1 = difference(I^1, mask)
+    n_d0 = difference(I, mask, valid=valid)
+    n_d1 = difference(I^1, mask, valid=valid)
 
     p0, p1 = solve(2*(d1+d0), (n_d0-n_d1-d1-3*d0), (d0-n_d0))
     if np.abs(p0) < np.abs(p1):
@@ -1526,7 +1551,10 @@ def lsb_messages(I):
 def lsb_message_data(I, message):
     """ Data of a message found by lsb_messages(): the text, the image or
         everything up to the end of the image for other files """
-    d = lsb_stream(I, message["layout"])
+    return _message_data(lsb_stream(I, message["layout"]), message)
+
+def _message_data(d, message):
+    """ Data of a message of _lsb_find() found in the bytes d """
     k = message["offset"]
     if message["kind"] != "text":
         for h in range(k, 0, -1):           # binary length before the file
@@ -1581,6 +1609,304 @@ def lsb_message_summary(I, message, preview=60):
     shown = text[:preview].replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
     more = "..." if len(text) > preview else ""
     return f"text of {len(text)} characters ({where}): \"{shown}{more}\""
+# }}}
+
+# {{{ transparency_check()
+# Data hidden in the transparent pixels and in the alpha channel.
+#
+# The color of a fully transparent pixel (alpha 0) is not shown, so it can
+# be replaced by a message without any visible change: whole bytes (the
+# three color values of each transparent pixel) or only their LSBs. Most
+# encoders write a constant color there (black, white or the color of the
+# image); some editors keep the original colors, or extend the colors of
+# the edges outwards, and then the transparent area has smooth content. In
+# the alpha channel, LSB replacement or matching turns the flat areas
+# (255 where the image is opaque, 0 where it is transparent) into 254/255
+# or 0/1 noise.
+#
+# Both cases are tested in the flat areas, where a clean image has no
+# noise. A pixel is noisy when it is off the median of the 5 values around
+# it both along its row and along its column, in a flat area (each window
+# spans at most TRANSPARENT_FLAT_RANGE): isolated changes, which a line or
+# an edge of the image does not make. Whole bytes give large residuals
+# (TRANSPARENT_BIG or more along the row). The windows are 5 consecutive
+# pixels of the row or column (all transparent for the colors): the colors
+# on both sides of an opaque shape can be different (black outside a letter
+# and white inside it), and they must not be compared. Tools write the message from the
+# first pixel, so the fractions are computed for every prefix in each scan
+# order (rows from the top, rows from the bottom as stored in BMP files,
+# columns), with at least TRANSPARENT_MIN pixels, and the highest one is
+# kept; the prefix of the noise must be mostly flat
+# (TRANSPARENT_FLAT_FRACTION): in a texture the noise is part of the image;
+# and have TRANSPARENT_MIN_NOISY noisy pixels or more: a few isolated
+# changes of the image (dithering) are not a message, which changes
+# hundreds of pixels.
+#
+# Thresholds (README-ATTACKS.md, 1798 RGBA PNG images of a Linux system with
+# transparent pixels): no false positives in the colors of the transparent
+# pixels (highest values of clean images about a third of the thresholds),
+# and two in the alpha channel (0.1%), icons whose alpha has a real 254/255
+# or 252-255 noise, as dithering leaves it.
+#
+# The transparent pixels are also searched for a text or a file at the
+# start (as lsb_messages() does), in their bytes and in their LSBs. The
+# bytes of a smooth image area can look like text (a dark area gives digits
+# and punctuation, a gray one letters): a text in the bytes needs a mean
+# difference of TRANSPARENT_TEXT_STEP or more between the bytes of the same
+# channel of consecutive pixels; in a text it is usually above 20.
+TRANSPARENT_MIN = 256
+TRANSPARENT_FLAT_RANGE = 2
+TRANSPARENT_FLAT_FRACTION = 0.5
+TRANSPARENT_BIG = 16
+TRANSPARENT_NOISE = 0.05
+TRANSPARENT_RANDOM = 0.2
+ALPHA_NOISE = 0.03
+TRANSPARENT_TEXT_STEP = 8
+TRANSPARENT_STRIP = 16
+TRANSPARENT_MIN_NOISY = 64
+TRANSPARENT_ORDERS = {"rows": lambda A: A.reshape(-1, *A.shape[2:]),
+                      "rows-bottom-up": lambda A: A[::-1].reshape(-1, *A.shape[2:]),
+                      "columns": lambda A: A.swapaxes(0, 1).reshape(-1, *A.shape[2:])}
+
+def split_alpha(I):
+    """ (color channels, alpha channel or None) of an image read as HxW,
+        HxWx2 (gray and alpha), HxWx3 or HxWx4 """
+    I = np.asarray(I)
+    if I.ndim == 3 and I.shape[2] in [2, 4]:
+        C = I[:,:,:-1]
+        return (C[:,:,0] if C.shape[2] == 1 else C), I[:,:,-1]
+    if I.ndim == 3 and I.shape[2] == 1:
+        return I[:,:,0], None
+    return I, None
+
+def opaque_mask(I):
+    """ Pixels that are not fully transparent, or None if the image has no
+        transparent pixels. The LSB attacks leave the transparent pixels
+        out: their color is usually constant, and when it is not, it is
+        analyzed by transparency_check() """
+    A = split_alpha(I)[1]
+    if A is None or not np.any(A == 0):
+        return None
+    return A != 0
+
+def _median_residuals(S, line, pos):
+    """ For a stream of pixels S (N x C) of lines (rows or columns) at the
+        positions pos: windows of 5 consecutive pixels of a line, centered
+        on each pixel or shifted at the ends of a run of consecutive pixels.
+        Returns whether the pixel has a window (a run of 5 or more), the
+        length of its run, and in the window, off the median in some
+        channel, flat, and a large residual. The
+        large residuals are only taken in centered windows: the first and
+        last pixels of a run can keep the color of the edge of the shape
+        next to them """
+    n = len(S)
+    i = np.arange(n)
+    brk = np.ones(n, bool)
+    brk[1:] = (line[1:] != line[:-1]) | (pos[1:] - pos[:-1] != 1)
+    start = np.maximum.accumulate(np.where(brk, i, 0))
+    end = np.minimum.accumulate(np.where(np.r_[brk[1:], True], i, n)[::-1])[::-1]
+    valid = end - start >= 4
+    first = np.clip(i-2, start, np.maximum(end-4, start))
+    W = np.stack([S[np.minimum(first+j, n-1)] for j in range(5)])
+    e = S - np.median(W, axis=0)
+    flat = valid & ((W.max(0) - W.min(0)) <= TRANSPARENT_FLAT_RANGE).all(1)
+    centered = (i-2 >= start) & (i+2 <= end)
+    return (valid, end-start+1, flat & (e != 0).any(1), flat,
+            centered & (np.abs(e) >= TRANSPARENT_BIG).any(1))
+
+def _noise_maps(V, M):
+    """ Per pixel of M (HxW) in the values V (HxWxC), with windows of 5
+        consecutive pixels of M along the row and along the column:
+        valid (window along the row inside M), noisy (off the median along
+        the row and along the column, flat in both; only one of them in a
+        long strip, TRANSPARENT_STRIP pixels or more, too narrow for a window
+        in the other), flat, and a large residual along the row """
+    V = np.asarray(V, dtype=int)
+    if V.ndim == 2:
+        V = V[:,:,None]
+    dirs = []
+    for X, Mx, back in [(V, M, lambda A: A), (V.swapaxes(0, 1), M.T, lambda A: A.T)]:
+        maps = [np.zeros(Mx.shape, int) for _ in range(5)]
+        line, pos = np.nonzero(Mx)
+        for m, v in zip(maps, _median_residuals(X[Mx], line, pos)):
+            m[Mx] = v
+        dirs.append([back(m) for m in maps])
+    (va_r, run_r, n_r, f_r, big), (va_c, run_c, n_c, f_c, _) = [[m.astype(bool) if k != 1 else m
+                                                               for k, m in enumerate(d)] for d in dirs]
+    both = va_r & va_c
+    only_r = va_r & ~va_c & (run_r >= TRANSPARENT_STRIP)
+    only_c = va_c & ~va_r & (run_c >= TRANSPARENT_STRIP)
+    flat = (both & f_r & f_c) | (only_r & f_r) | (only_c & f_c)
+    noisy = flat & ((both & n_r & n_c) | (only_r & n_r) | (only_c & n_c))
+    return va_r, noisy, flat, big
+
+def _prefix_scan(M, valid, noisy, flat, big):
+    """ Highest fraction of noisy pixels (over the flat ones) and of large
+        residuals (over the valid ones) over the prefixes of each scan order
+        of the pixels of M: dicts with the value, the order and the number
+        of pixels """
+    best = {"noise": dict(value=0.0, order=None, pixels=0),
+            "random": dict(value=0.0, order=None, pixels=0)}
+    for name, order in TRANSPARENT_ORDERS.items():
+        m = order(M)
+        if np.count_nonzero(m) < TRANSPARENT_MIN:
+            continue
+        v, n, f, b = order(valid)[m], order(noisy)[m], order(flat)[m], order(big)[m]
+        k = np.arange(1, len(n)+1)
+        F, V = np.cumsum(f), np.cumsum(v)
+        N = np.cumsum(n)
+        ok = (F >= TRANSPARENT_MIN) & (F >= TRANSPARENT_FLAT_FRACTION*k) & (N >= TRANSPARENT_MIN_NOISY)
+        for key, r in [("noise", np.where(ok, N/np.maximum(F, 1), 0)),
+                       ("random", np.where(V >= TRANSPARENT_MIN, np.cumsum(b)/np.maximum(V, 1), 0))]:
+            i = int(np.argmax(r))
+            if r[i] > best[key]["value"]:
+                best[key] = dict(value=float(r[i]), order=name, pixels=i+1)
+    return best
+
+def transparent_layouts(channels=3):
+    """ Layouts of the data of the transparent pixels: whole bytes or LSBs,
+        channels, pixel order, and bit order for the LSBs """
+    for scan in TRANSPARENT_ORDERS:
+        for chans in (["RGB", "BGR"] if channels == 3 else ["gray"]):
+            yield f"bytes,{chans},{scan}"
+            for bits in [1, 2]:
+                for order in ["msb", "lsb"]:
+                    yield f"b{bits},{chans},{scan},{order}"
+
+def transparent_stream(I, layout, max_bytes=None):
+    """ Bytes formed by the transparent pixels of I (HxWx4 or HxWx2) in a
+        layout of transparent_layouts() """
+    C, A = split_alpha(I)
+    if C.ndim == 2:
+        C = C[:,:,None]
+    parts = layout.split(",")
+    scan = parts[2]
+    P = TRANSPARENT_ORDERS[scan](C)[TRANSPARENT_ORDERS[scan](A == 0)]
+    chans = parts[1]
+    if chans != "gray":
+        P = P[:, ["RGB".index(c) for c in chans]]
+    if parts[0] == "bytes":
+        data = P.astype(np.uint8).tobytes()
+        return data if max_bytes is None else data[:max_bytes]
+    names = "RGB" if chans != "gray" else "gray"
+    return lsb_stream(P[:, None, :], f"{parts[0]},{names},rows,{parts[3]}", max_bytes)
+
+def transparent_messages(I):
+    """ Texts or files written from the first transparent pixel, as dicts
+        like those of lsb_messages() """
+    found = []
+    C, A = split_alpha(I)
+    if A is None or np.count_nonzero(A == 0) == 0:
+        return found
+    # A text read with the channels in the other order (RGB, BGR) can pass
+    # the text rule too: of the two, the longer text is kept
+    best = {}
+    for layout in transparent_layouts(1 if C.ndim == 2 else 3):
+        d = transparent_stream(I, layout, LSB_SCAN_BYTES)
+        r = _lsb_find(d)
+        if r and r[1] == "text" and layout.startswith("bytes,"):
+            t = np.frombuffer(d[r[0]:r[0]+_lsb_text(d, r[0])[0]], np.uint8).astype(int)
+            step = len(layout.split(",")[1])
+            if len(t) <= step or np.abs(t[step:] - t[:-step]).mean() < TRANSPARENT_TEXT_STEP:
+                r = None
+        if r:
+            parts = layout.split(",")
+            key = tuple(parts[:1] + parts[2:])
+            size = _lsb_text(d, r[0])[0] if r[1] == "text" else len(d)
+            if key not in best or size > best[key][0]:
+                best[key] = (size, {"layout": layout, "offset": r[0], "kind": r[1]})
+    return [m for _, m in best.values()]
+
+def transparent_message_data(I, message):
+    """ Data of a message found by transparent_messages() """
+    return _message_data(transparent_stream(I, message["layout"]), message)
+
+def transparent_layout_description(layout):
+    parts = layout.split(",")
+    what = "bytes" if parts[0] == "bytes" else ("bit 0" if parts[0] == "b1" else "bits 1-0")
+    scans = {"rows": "rows from the top", "rows-bottom-up": "rows from the bottom",
+             "columns": "columns"}
+    chans = "gray" if parts[1] == "gray" else ",".join(parts[1])
+    s = f"{what} of {chans} of the transparent pixels, {scans[parts[2]]}"
+    if len(parts) > 3:
+        s += ", MSB first" if parts[3] == "msb" else ", LSB first"
+    return s
+
+def transparent_message_summary(I, message, preview=60):
+    """ One line describing a message found by transparent_messages() """
+    data = transparent_message_data(I, message)
+    where = f"{transparent_layout_description(message['layout'])}; layout {message['layout']}"
+    if message["offset"]:
+        where += f", after a header of {message['offset']} bytes"
+    if message["kind"] != "text":
+        return f"{message['kind']} ({len(data)} bytes; {where})"
+    text = data.decode("utf-8", "replace")
+    shown = text[:preview].replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    more = "..." if len(text) > preview else ""
+    return f"text of {len(text)} characters ({where}): \"{shown}{more}\""
+
+def transparency_check(I):
+    """ Analysis of the transparent pixels and the alpha channel of an image
+        read as HxWx2 or HxWx4. Returns None without alpha channel, or a dict
+        with the number of "transparent" pixels, their "color" when it is
+        constant, the statistics "noise" and "random" of their colors and
+        "alpha" of the alpha channel (dicts of _prefix_scan(), each with
+        "found"), the "messages" found in them, and "found" """
+    C, A = split_alpha(I)
+    if A is None:
+        return None
+    if C.ndim == 2:
+        C = C[:,:,None]
+    T = A == 0
+    n = int(np.count_nonzero(T))
+    r = {"transparent": n, "pixels": int(A.size), "color": None}
+    colors = C[T]
+    if n and np.all(colors == colors[0]):
+        r["color"] = tuple(int(v) for v in colors[0])
+        stats = {"noise": dict(value=0.0, order=None, pixels=0),
+                 "random": dict(value=0.0, order=None, pixels=0)}
+    else:
+        stats = _prefix_scan(T, *_noise_maps(C, T))
+    r["noise"], r["random"] = stats["noise"], stats["random"]
+    r["noise"]["found"] = r["noise"]["value"] >= TRANSPARENT_NOISE
+    r["random"]["found"] = r["random"]["value"] >= TRANSPARENT_RANDOM
+    full = np.ones(A.shape, bool)
+    r["alpha"] = _prefix_scan(full, *_noise_maps(A, full))["noise"]
+    r["alpha"]["found"] = r["alpha"]["value"] >= ALPHA_NOISE
+    r["messages"] = transparent_messages(I)
+    r["found"] = bool(r["noise"]["found"] or r["random"]["found"] or r["alpha"]["found"]
+                      or r["messages"])
+    return r
+
+def transparency_messages(r):
+    """ Lines describing the result of transparency_check() """
+    scans = {"rows": "rows from the top", "rows-bottom-up": "rows from the bottom",
+             "columns": "columns from the left"}
+    def where(s, what):
+        return f"first {s['pixels']} {what} ({scans[s['order']]}), statistic {s['value']:.3f}"
+    lines = []
+    if r["transparent"] == 0:
+        lines.append("No transparent pixels")
+    elif r["color"] is not None:
+        lines.append(f"{r['transparent']} transparent pixels, all with the color {r['color']}")
+    elif r["transparent"] < TRANSPARENT_MIN:
+        lines.append(f"{r['transparent']} transparent pixels with several colors (too few to analyze)")
+    if r["random"]["found"]:
+        lines.append("Hidden data found: random bytes in the color of the transparent pixels ("
+                     + where(r["random"], "transparent pixels") + ")")
+    if r["noise"]["found"]:
+        lines.append("Hidden data found: LSB noise in the color of the transparent pixels ("
+                     + where(r["noise"], "transparent pixels") + ")")
+    if (r["transparent"] >= TRANSPARENT_MIN and r["color"] is None
+            and not r["random"]["found"] and not r["noise"]["found"]):
+        lines.append(f"{r['transparent']} transparent pixels with several colors (some editors "
+                     "keep the image there), without noise or random data")
+    if r["alpha"]["found"]:
+        lines.append("Hidden data found: LSB noise in the flat areas of the alpha channel ("
+                     + where(r["alpha"], "pixels") + ")")
+    else:
+        lines.append("Alpha channel: no LSB noise found")
+    return lines
 # }}}
 
 # {{{ jpeg_compatibility()

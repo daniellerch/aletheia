@@ -25,6 +25,11 @@
     "spatial_covers": "ALASKA2 TIFF 512 color (never compressed) 07900, 22203, 36088, 49744, 64185, 76230, as PNG",
     "delta": "default (spatial 16, 40 in stdm-dct-sim; JPEG 4 quantization steps, 8 in dc-qim-jpeg-sim and stdm-jpeg-sim)"
   },
+  "transparency": {
+    "covers": "qim/spatial 07900 and 22203 cut out as a circle of radius 230 (alpha 0 outside); 07900 with black transparent pixels, 22203 keeping the photograph",
+    "stegos": ["text in the bytes of the transparent pixels", "2048 random bytes in the transparent pixels", "LSB of all the transparent pixels", "LSB replacement 0.40 in RGB", "LSB replacement 0.40 in alpha", "text in bit 0 of alpha"],
+    "seed": 2026
+  },
   "bruteforce": {
     "password_file": "passwords.txt",
     "known_fixture_password": "aletheia-test-password",

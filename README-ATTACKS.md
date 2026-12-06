@@ -4,8 +4,9 @@ This page reports how well the attacks of Aletheia that do not use trained
 models work: the structural attacks to LSB replacement, the calibration
 attack to F5, the double JPEG compression detector, the checks for data
 after the end of the image and in the metadata, the search of messages
-written sequentially in the LSBs, the JPEG compatibility attack and the
-detection of robust steganography (QIM). The trained models are
+written sequentially in the LSBs, the JPEG compatibility attack, the
+detection of robust steganography (QIM) and the search of data in the
+transparent pixels and in the alpha channel. The trained models are
 documented in [aletheia-models](aletheia-models/README.md).
 
 All the numbers were measured between 2026-12-01 and 2026-12-06 with the code of this
@@ -25,9 +26,10 @@ Contents:
 7. [Sequential messages located by WS](#sequential-messages-located-by-ws)
 8. [JPEG compatibility](#jpeg-compatibility)
 9. [Robust steganography (QIM)](#robust-steganography-qim)
-10. [Not measured](#not-measured)
-11. [Reproducing the measurements](#reproducing-the-measurements)
-12. [References](#references)
+10. [Transparent pixels and alpha channel](#transparent-pixels-and-alpha-channel)
+11. [Not measured](#not-measured)
+12. [Reproducing the measurements](#reproducing-the-measurements)
+13. [References](#references)
 
 
 ## Image sets
@@ -598,9 +600,107 @@ changed by the large QIM steps.
 About 1 s per uncompressed image of 512x512 and 0.6 s per JPEG file.
 
 
+## Transparent pixels and alpha channel
+
+Command `transparency-check` (also run by `auto`); `transparency-extract`
+saves the data. The color of a fully transparent pixel (alpha 0) is not
+shown, so a message can replace it without any visible change: whole bytes
+(the three values of each transparent pixel) or only their LSBs. In the
+alpha channel, LSB replacement or matching turns the flat areas (255 where
+the image is opaque, 0 where it is transparent) into 254/255 or 0/1 noise.
+Most encoders write a constant color in the transparent pixels; some
+editors keep the image there (GIMP can save the color of the transparent
+pixels), or extend the colors of the edges outwards.
+
+`transparency-check` looks for:
+
+- **Random bytes** in the colors of the transparent pixels: large residuals
+  (16 or more) to the median of the 5 transparent pixels around each one
+  along the row. Threshold: 20% of the pixels.
+- **LSB noise** in the colors of the transparent pixels and in the alpha
+  channel: pixels off the median of the 5 around them both along the row
+  and along the column, in flat areas (each window spans at most 2 levels;
+  along one direction only in strips too narrow for the other). A line or
+  an edge does not give it, isolated changes do. Thresholds: 5% of the
+  flat transparent pixels, 3% of the flat pixels of the alpha channel, and
+  at least 64 noisy pixels.
+- **A text or a file** at the start of the bytes or of the LSBs of the
+  transparent pixels, as `lsb-check` does (in the bytes, a text must not
+  be as smooth as pixel values: a dark area gives digits and punctuation).
+
+Tools write the message from the first pixel, so the fractions are computed
+for every prefix in the three scan orders (rows from the top, rows from the
+bottom as in BMP files, columns), with at least 256 pixels, and the highest
+one is kept: a short message is not diluted by the rest of the image.
+Messages written sequentially in the LSBs of the alpha channel are also
+found by `lsb-check` (layouts with A).
+
+The structural attacks to LSB replacement (`spa`, `rs`, `ws`, `aump`, the
+LSBR column of `auto` and the WS search by prefixes) leave the transparent
+pixels out: their color is usually constant, which biases the estimates,
+and when it is not, it is analyzed by `transparency-check`.
+
+Images: the PNG images of an Ubuntu system (`/usr/share`) with an alpha
+channel, at least 128x128 pixels and some fully transparent pixel, each
+image once (same pixels, counted once): 1798 images, mostly icons, logos
+and screenshots with a transparent border; 1739 with a constant color in
+the transparent pixels and 59 with several colors (the image or the colors
+of the edges). Messages, made in memory with fixed seeds:
+
+| Images | Message |
+|--------|---------|
+| T-bytes-all, T-bytes-256B | random bytes (an encrypted message) in the colors of all the transparent pixels, or of the first ones (256 bytes), rows from the top |
+| T-text | a 113-character text in the bytes of the first transparent pixels |
+| T-lsbr-all, T-lsbr-256B, T-lsbm-all | random bits in the LSB of R, G, B of all the transparent pixels, or of the first ones (256 bytes); LSB replacement or matching |
+| A-lsbr-010, A-lsbr-040, A-lsbm-040, A-lsbr-256B | LSB replacement or matching in the alpha channel, at random positions (payload 0.10 and 0.40) or from the first pixel (256 bytes) |
+| RGB-lsbr-040 | LSB replacement 0.40 in R, G, B of all the pixels, as an LSB tool that ignores the alpha channel |
+
+| Images | Random bytes | LSB noise (transparent) | LSB noise (alpha) | Text or file | Detected |
+|--------|--------------|-------------------------|-------------------|--------------|----------|
+| Covers | 0 | 0 | 2 | 0 | 2/1798 (0.1%) |
+| T-bytes-all | 1769 | 0 | 2 | 0 | 1769/1798 (98.4%) |
+| T-bytes-256B | 1765 | 0 | 2 | 0 | 1765/1798 (98.2%) |
+| T-text | 0 | 0 | 2 | 1796 | 1796/1798 (99.9%) |
+| T-lsbr-all | 0 | 1762 | 2 | 0 | 1762/1798 (98.0%) |
+| T-lsbr-256B | 0 | 1759 | 2 | 0 | 1759/1798 (97.8%) |
+| T-lsbm-all | 0 | 1762 | 2 | 0 | 1762/1798 (98.0%) |
+| A-lsbr-010 | 0 | 0 | 1797 | 0 | 1797/1798 (99.9%) |
+| A-lsbr-040 | 0 | 0 | 1797 | 0 | 1797/1798 (99.9%) |
+| A-lsbm-040 | 0 | 0 | 1797 | 0 | 1797/1798 (99.9%) |
+| A-lsbr-256B | 0 | 0 | 1764 | 0 | 1764/1798 (98.1%) |
+| RGB-lsbr-040 | 0 | 1765 | 2 | 0 | 1765/1798 (98.2%) |
+
+Highest statistics of the covers: random bytes 0.066 (threshold 0.2), LSB
+noise in the transparent pixels 0.001 (threshold 0.05), alpha 0.089
+(threshold 0.03). The two false positives are icons whose alpha channel has
+real noise (254/255 in the opaque area of one, 252-255 in the other), as
+dithering leaves it: it cannot be told apart from a message, and a higher
+threshold would lose the payload 0.10. Of the images with a message in the
+transparent pixels that are not detected, 26 have fewer than 256
+transparent pixels (too few to analyze); the alpha channel of one image is
+a noise texture, without flat areas. The 34 images with a message from the
+first pixel of the alpha channel that are not detected have a gradient
+there (the shadow of a screenshot, soft edges), not a flat area.
+
+Leaving the transparent pixels out of the LSB replacement verdict (WS and
+AUMP) changes little on these images, because their transparent pixels are
+usually black or white and WS already skips the saturated areas:
+
+| Images | Hidden data found, all pixels | Hidden data found, without transparent pixels |
+|--------|-------------------------------|-----------------------------------------------|
+| Covers | 6/1798 | 7/1798 |
+| LSBR 0.40 in R, G, B | 1588/1798 | 1587/1798 |
+
+The examples of `sample_images/transparency` show each case.
+
+
 ## Not measured
 
-- `triples`: implemented in Octave, slower; not included.
+- `triples`: implemented in Octave, slower; not included. It does not
+  leave the transparent pixels out.
+- Alpha channels with gradients (shadows, soft edges over large areas): the
+  LSB noise is only looked for in the flat areas; WS on the alpha channel
+  has not been tried, for lack of images to measure it.
 - `bit-planes`: a visual tool, without a verdict.
 - `brute-force-*`: they find the password if it is in the list.
 
@@ -611,12 +711,14 @@ The scripts are in [testing/attacks](testing/attacks): `prepare.py` builds
 the image sets, `experiments.py` runs the attacks, `analyze.py` prints the
 tables of this page, `lsb_messages.py` those of the messages in the LSBs,
 `ws_sequential.py` those of the sequential messages located by WS and
-`jpeg_compatibility.py` those of the JPEG compatibility attack (the other decoders need jpeglib)
-and `qim.py` those of robust steganography (`python3 qim.py` measures and
+`jpeg_compatibility.py` those of the JPEG compatibility attack (the other decoders need jpeglib),
+`qim.py` those of robust steganography (`python3 qim.py` measures and
 `python3 qim.py table` prints the tables; it needs Octave for the JPEG
-files). They need BOSSbase 1.01, the first part of the BOWS2
+files) and `transparency.py` those of the transparent pixels and the alpha
+channel (the same way, with the images of `SYSTEM_IMAGES`). They need BOSSbase 1.01, the first part of the BOWS2
 originals (`bows2-1g.tar.gz`), `DIV2K_valid_HR.zip` and
-`DIV2K_train_HR.zip`, the CLIC 2020 mobile and professional zips (train and
+`DIV2K_train_HR.zip` (the zip of the training images can also be its
+extracted directory), the CLIC 2020 mobile and professional zips (train and
 valid), the external code of Aletheia (`./aletheia.py download-external`),
 Java and the `v0.3` tag of the repository (`git fetch --tags`), from which
 the ALASKA2 JPEG covers are taken. The ALASKA v2 images are downloaded by
@@ -628,6 +730,9 @@ DIV2K_ZIP=/path/DIV2K_valid_HR.zip DIV2K_TRAIN_ZIP=/path/DIV2K_train_HR.zip \
 CLIC_DIR=/path/CLIC ALASKA_DIR=/path/ALASKA_v2 \
 SYSTEM_IMAGES=/usr/share testing/attacks/run.sh
 ```
+
+The same variables can go in `testing/attacks/local.env`, which `run.sh`
+reads if it exists.
 
 The results are written to `/tmp/aletheia-attacks-eval` (`ATTACKS_EVAL_DIR`).
 With 14 workers (`WORKERS`) it takes about a day. The image selections and

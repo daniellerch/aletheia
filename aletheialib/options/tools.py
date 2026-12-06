@@ -18,6 +18,8 @@ doc = "\n" \
 "  - eof-extract:           Extract the data after EOF.\n" \
 "  - lsb-check:             Detect messages written sequentially in the LSBs.\n" \
 "  - lsb-extract:           Extract a message found by lsb-check.\n" \
+"  - transparency-check:    Detect data hidden in transparent pixels and in the alpha channel.\n" \
+"  - transparency-extract:  Extract the data of the transparent pixels.\n" \
 "  - print-metadata:        Print Exif metadata.\n" \
 "  - download-external:     Download all the external code (Octave, F5, e4s).\n" \
 
@@ -489,6 +491,97 @@ def lsb_extract():
     with open(sys.argv[3], "wb") as f:
         f.write(data)
     print("Saved to", sys.argv[3]+":", aletheialib.attacks.lsb_message_summary(I, messages[0]))
+    sys.exit(0)
+# }}}
+
+# {{{ transparency_check / transparency_extract
+def _transparency_read(path):
+    """ The image with its alpha channel, or an error """
+    import numpy as np
+    from imageio import imread
+    from aletheialib.options.structural import _lsb_image_error
+    err = _lsb_image_error(path)
+    if err:
+        return None, err
+    I = np.asarray(imread(path))
+    if I.ndim != 3 or I.shape[2] not in [2, 4]:
+        return None, "the image has no alpha channel"
+    return I, None
+
+def transparency_check():
+
+    if len(sys.argv)!=3:
+        print(sys.argv[0], "transparency-check <image|dir>\n")
+        print("     Looks for data hidden in the color of the fully transparent pixels")
+        print("     (whole bytes or LSBs) and in the LSBs of the alpha channel.")
+        print("")
+        sys.exit(0)
+
+    import glob
+    import aletheialib.attacks
+
+    path = sys.argv[2]
+    if os.path.isdir(path):
+        files = sorted(glob.glob(os.path.join(path, '*.*')))
+    elif os.path.isfile(path):
+        files = [path]
+    else:
+        print("Please, provide a valid image or directory!\n")
+        sys.exit(1)
+
+    for f in files:
+        prefix = os.path.basename(f)+": " if len(files) > 1 else ""
+        I, err = _transparency_read(f)
+        if err:
+            print(prefix+"Not checked: "+err)
+            continue
+        r = aletheialib.attacks.transparency_check(I)
+        for line in aletheialib.attacks.transparency_messages(r):
+            print(prefix+line)
+        for m in r["messages"]:
+            print(prefix+"Hidden data found in the transparent pixels: "+
+                  aletheialib.attacks.transparent_message_summary(I, m))
+    sys.exit(0)
+
+def transparency_extract():
+
+    if len(sys.argv) not in [4, 5]:
+        print(sys.argv[0], "transparency-extract <input-image> <output-data> [layout]\n")
+        print("     Saves the message found by transparency-check in the transparent")
+        print("     pixels or, if there is none, the bytes of their colors (layout")
+        print("     bytes,RGB,rows by default). Layouts:")
+        print("     bytes|b1|b2, RGB|BGR, rows|rows-bottom-up|columns[, msb|lsb]")
+        print("")
+        sys.exit(0)
+
+    import aletheialib.attacks
+
+    I, err = _transparency_read(sys.argv[2])
+    if err:
+        print(err)
+        sys.exit(1)
+    if not (I[:,:,-1] == 0).any():
+        print("No transparent pixels")
+        sys.exit(1)
+    messages = aletheialib.attacks.transparent_messages(I)
+    if len(sys.argv) == 5:
+        messages = [m for m in messages if m["layout"] == sys.argv[4]]
+    if messages:
+        data = aletheialib.attacks.transparent_message_data(I, messages[0])
+        info = aletheialib.attacks.transparent_message_summary(I, messages[0])
+    else:
+        layout = sys.argv[4] if len(sys.argv) == 5 else "bytes,RGB,rows"
+        if I.shape[2] == 2:
+            layout = layout.replace("RGB", "gray").replace("BGR", "gray")
+        if layout not in aletheialib.attacks.transparent_layouts(1 if I.shape[2] == 2 else 3):
+            print("Unknown layout:", layout)
+            sys.exit(1)
+        data = aletheialib.attacks.transparent_stream(I, layout)
+        info = (f"no message found, {len(data)} bytes of the "
+                f"{aletheialib.attacks.transparent_layout_description(layout)}")
+    with open(sys.argv[3], "wb") as f:
+        f.write(data)
+    print("Saved to", sys.argv[3]+":", info)
     sys.exit(0)
 # }}}
 

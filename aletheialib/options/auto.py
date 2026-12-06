@@ -49,11 +49,12 @@ def _lsbr_cell(path, length):
     import aletheialib.attacks
     from imageio import imread
     I = np.asarray(imread(path))
+    mask = aletheialib.attacks.opaque_mask(I)
     if I.ndim == 3 and I.shape[2] in [1, 2]:
         I = I[:,:,0]
     if I.ndim == 3:
         I = I[:,:,:3]
-    payloads, aump_stats = aletheialib.attacks.lsbr_estimates(I)
+    payloads, aump_stats = aletheialib.attacks.lsbr_estimates(I, mask)
     decision = aletheialib.attacks.lsbr_decision(payloads, aump_stats)
     if decision == "unreliable":
         return "-".center(length, ' ')
@@ -373,14 +374,36 @@ def auto():
     elif bitmap_files or gray_bitmaps:
         print("Message in the LSBs: none")
 
+    from aletheialib.options.tools import _transparency_read
+    alpha_lines = []
+    alpha_found = False
+    for f in files + gray_files:
+        source = nn.source_path(f)
+        I, err = _transparency_read(source)
+        if err:
+            continue
+        r = aletheialib.attacks.transparency_check(I)
+        name = os.path.basename(source)
+        alpha_found |= r["found"]
+        for line in aletheialib.attacks.transparency_messages(r):
+            alpha_lines.append(f"  {name}: {line}")
+        for m in r["messages"]:
+            alpha_lines.append(f"  {name}: Hidden data found in the transparent pixels: "
+                               f"{aletheialib.attacks.transparent_message_summary(I, m)}")
+    if alpha_lines:
+        print("Transparent pixels and alpha channel:")
+        print("\n".join(alpha_lines))
+
     from aletheialib.options.structural import jpeg_compatibility_message, _read_planes
+    from imageio import imread
     seq_lines = []
     for f in files + gray_files:
         source = nn.source_path(f)
         if _lsb_read(source)[1]:
             continue
         I = _read_planes(source)
-        r = aletheialib.attacks.ws_sequential(I[:,:,:3] if I.ndim == 3 else I)
+        mask = aletheialib.attacks.opaque_mask(np.asarray(imread(source)))
+        r = aletheialib.attacks.ws_sequential(I[:,:,:3] if I.ndim == 3 else I, mask)
         if r["found"]:
             seq_lines.append(f"  {os.path.basename(source)}: {aletheialib.attacks.ws_sequential_message(r)}")
     if seq_lines:
@@ -431,6 +454,9 @@ def auto():
     if lsb_lines:
         print("    To save a message found in the LSBs:")
         print("    ./aletheia.py lsb-extract <image> <output-file>")
+    if alpha_found:
+        print("    To save the data of the transparent pixels:")
+        print("    ./aletheia.py transparency-extract <image> <output-file>")
     print("")
 
 # }}}

@@ -19,6 +19,7 @@ test material; their source identifiers are recorded in `manifest.json`.
 | `bruteforce` | F5, Steghide, OutGuess and OpenStego stegos plus a known wordlist | all `brute-force-*` commands |
 | `qim/spatial` | 6 never-compressed PNG covers and 10 stegos of the robust QIM simulators for bitmaps | QIM simulators, `qim-check` |
 | `qim/jpeg` | 6 JPEG covers and 8 stegos of the robust QIM simulators for JPEG | JPEG QIM simulators, `qim-check` |
+| `transparency` | 2 RGBA covers with a transparent background and 6 stegos with data in the transparent pixels or in the alpha channel | `transparency-check`, `transparency-extract`, LSB attacks without the transparent pixels |
 
 ## What each image is
 
@@ -106,6 +107,24 @@ into a mesh of DCT patterns. With quality 90 or 95 it is hardly visible.
 
 All the QIM stegos are random embeddings (a new key and message each time).
 
+### `transparency`
+
+Two covers of `qim/spatial` (never compressed) cut out as a circle of radius
+230 with an anti-aliased edge: outside it, fully transparent pixels (alpha 0).
+In `07900_cover.png` the transparent pixels are black, as most encoders write
+them; in `22203_cover.png` they keep the photograph, as some editors do (GIMP
+can save the color of the transparent pixels). Made with a fixed seed.
+
+| File | What it is | Expected result |
+| --- | --- | --- |
+| `07900_cover.png`, `22203_cover.png` | the covers | `transparency-check`: nothing found (constant color; several colors without noise) |
+| `07900_transparent-text.png` | a 113-character text in the bytes of R, G, B of the transparent pixels, from the first one (rows from the top) | `transparency-check`: the text; `transparency-extract` saves it. Nothing visible changes |
+| `22203_transparent-random.png` | 2048 random bytes (an encrypted message) in the bytes of the first transparent pixels, over the photograph | `transparency-check`: random bytes |
+| `07900_transparent-lsbr.png` | random bits in the LSB of R, G, B of all the transparent pixels | `transparency-check`: LSB noise in the transparent pixels; `ws`: nothing (they are left out) |
+| `07900_rgb-lsbr.png` | LSB replacement 0.40 in R, G, B of all the pixels, as a tool that ignores the alpha channel | `ws`: hidden data; `transparency-check`: LSB noise in the transparent pixels |
+| `22203_alpha-lsbr.png` | LSB replacement 0.40 in the alpha channel, random positions | `transparency-check`: LSB noise in the alpha channel |
+| `07900_alpha-text.png` | the same text in bit 0 of the alpha channel from the first pixel | `transparency-check`: LSB noise in the alpha channel; `lsb-check`: the text (layout `b1,A,rows,msb`) |
+
 ### `input`
 
 Covers for the embedding simulators and the feature extractors.
@@ -182,6 +201,8 @@ Examples:
 ./aletheia.py ws sample_images/input/special/lsb-sequential-random.png
 ./aletheia.py lsb-check sample_images/input/special
 ./aletheia.py lsb-extract sample_images/input/special/lsb-zip-header.png /tmp/aletheia-message.zip
+./aletheia.py transparency-check sample_images/transparency
+./aletheia.py transparency-extract sample_images/transparency/07900_transparent-text.png /tmp/aletheia-message.txt
 ./aletheia.py jpeg-compatibility sample_images/input/special/jpeg-decoded-lsb.png
 ./aletheia.py hpf sample_images/input/special/hpf-hidden-text.png /tmp/aletheia-hpf.png 16
 ./aletheia.py brute-force-steghide sample_images/bruteforce/steghide-password.jpg sample_images/bruteforce/passwords.txt

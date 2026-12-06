@@ -50,6 +50,17 @@ def _read_planes(path):
     if I.ndim == 3 and I.shape[2] in [1, 2]:
         I = I[:,:,0]
     return I
+
+def _read_planes_mask(path):
+    """ _read_planes() and the pixels that are not fully transparent (None
+        if all of them are analyzed) """
+    I = np.asarray(imread(path))
+    mask = aletheialib.attacks.opaque_mask(I)
+    if mask is not None:
+        n = int(np.count_nonzero(~mask))
+        print(f"Transparent pixels left out: {n} ({100*n/mask.size:.1f}%); "
+              "use transparency-check to analyze them")
+    return _read_planes(path), mask
 # }}}
 
 
@@ -88,13 +99,13 @@ def _print_lsbr(payloads, threshold=None, color_note=None, aump_stats=None, sequ
         print(color_note)
 # }}}
 
-def _aump_stats(I, threshold):
+def _aump_stats(I, threshold, mask=None):
     """ AUMP statistics of each channel, needed by the default verdict """
     import aletheialib.attacks
     if threshold is not None:
         return None
     planes = [I] if I.ndim == 2 else [I[:,:,c] for c in range(3)]
-    return [aletheialib.attacks.aump_image(X)[0] for X in planes]
+    return [aletheialib.attacks.aump_image(X, mask=mask)[0] for X in planes]
 
 def _threshold_arg(i=3):
     if len(sys.argv) > i:
@@ -140,12 +151,12 @@ def spa():
         sys.exit(1)
 
     threshold = _threshold_arg()
-    I = _read_planes(sys.argv[2])
+    I, mask = _read_planes_mask(sys.argv[2])
     if I.ndim == 2:
-        payloads = [aletheialib.attacks.spa_image(I, None)]
+        payloads = [aletheialib.attacks.spa_image(I, None, mask)]
     else:
-        payloads = [aletheialib.attacks.spa_image(I, c) for c in range(3)]
-    _print_lsbr(payloads, threshold, _SPA_RS_NOTE, _aump_stats(I, threshold))
+        payloads = [aletheialib.attacks.spa_image(I, c, mask) for c in range(3)]
+    _print_lsbr(payloads, threshold, _SPA_RS_NOTE, _aump_stats(I, threshold, mask))
     sys.exit(0)
 # }}}
 
@@ -166,12 +177,12 @@ def rs():
         sys.exit(1)
 
     threshold = _threshold_arg()
-    I = _read_planes(sys.argv[2])
+    I, mask = _read_planes_mask(sys.argv[2])
     if I.ndim == 2:
-        payloads = [aletheialib.attacks.rs_image(I, None)]
+        payloads = [aletheialib.attacks.rs_image(I, None, mask)]
     else:
-        payloads = [aletheialib.attacks.rs_image(I, c) for c in range(3)]
-    _print_lsbr(payloads, threshold, _SPA_RS_NOTE, _aump_stats(I, threshold))
+        payloads = [aletheialib.attacks.rs_image(I, c, mask) for c in range(3)]
+    _print_lsbr(payloads, threshold, _SPA_RS_NOTE, _aump_stats(I, threshold, mask))
     sys.exit(0)
 # }}}
 
@@ -187,15 +198,15 @@ def ws():
         sys.exit(1)
 
     threshold = _threshold_arg()
-    I = _read_planes(sys.argv[2])
+    I, mask = _read_planes_mask(sys.argv[2])
     sequential = None
     if threshold is None:
-        payloads, aump_stats = aletheialib.attacks.lsbr_estimates(I)
-        sequential = aletheialib.attacks.ws_sequential(I[:,:,:3] if I.ndim == 3 else I)
+        payloads, aump_stats = aletheialib.attacks.lsbr_estimates(I[:,:,:3] if I.ndim == 3 else I, mask)
+        sequential = aletheialib.attacks.ws_sequential(I[:,:,:3] if I.ndim == 3 else I, mask)
     elif I.ndim == 2:
-        payloads, aump_stats = [aletheialib.attacks.ws_image(I)], None
+        payloads, aump_stats = [aletheialib.attacks.ws_image(I, mask)], None
     else:
-        payloads, aump_stats = [aletheialib.attacks.ws_image(I[:,:,c]) for c in range(3)], None
+        payloads, aump_stats = [aletheialib.attacks.ws_image(I[:,:,c], mask) for c in range(3)], None
     _print_lsbr(payloads, threshold, aump_stats=aump_stats, sequential=sequential)
     sys.exit(0)
 # }}}
@@ -268,7 +279,7 @@ def aump():
         threshold = float(sys.argv[3])
     print("Using threshold:", threshold)
 
-    I = _read_planes(sys.argv[2])
+    I, mask = _read_planes_mask(sys.argv[2])
     if I.ndim == 2:
         planes = [("", I)]
     else:
@@ -277,7 +288,7 @@ def aump():
     found = False
     stats = []
     for name, X in planes:
-        stat, payload = aletheialib.attacks.aump_image(X)
+        stat, payload = aletheialib.attacks.aump_image(X, mask=mask)
         stats.append((name[-1:], stat))
         if np.isnan(stat):
             print("No verdict"+name+": all the blocks have saturated pixels")

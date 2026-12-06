@@ -58,14 +58,28 @@ def bows2_images():
         for k in sorted(members)[:1000]:
             yield f"{k}.png", np.array(Image.open(tar.extractfile(members[k])))
 
+def _pngs(src):
+    """ PNG images of a zip, or of a directory with the zip extracted (the
+        same names: relative to the parent of the directory), sorted """
+    if os.path.isdir(src):
+        base = os.path.dirname(os.path.abspath(src))
+        names = [os.path.relpath(f, base) for f in glob.glob(os.path.join(src, "**", "*"), recursive=True)]
+    else:
+        names = zipfile.ZipFile(src).namelist()
+    return sorted(x for x in names if x.lower().endswith(".png") and "__MACOSX" not in x)
+
+def _open(src, n):
+    if os.path.isdir(src):
+        return Image.open(os.path.join(os.path.dirname(os.path.abspath(src)), n))
+    return Image.open(zipfile.ZipFile(src).open(n))
+
 def zip_crops(zips):
-    """ All the non-overlapping 512x512 crops of the PNG images of the zips,
-        centered in each image """
+    """ All the non-overlapping 512x512 crops of the PNG images of the zips
+        (or directories with a zip extracted), centered in each image """
     crops = []
     for zf in zips:
-        z = zipfile.ZipFile(zf)
-        for n in sorted(x for x in z.namelist() if x.lower().endswith(".png") and "__MACOSX" not in x):
-            w, h = Image.open(z.open(n)).size
+        for n in _pngs(zf):
+            w, h = _open(zf, n).size
             nx, ny = w//512, h//512; ox, oy = (w-nx*512)//2, (h-ny*512)//2
             crops += [(zf, n, ox+i*512, oy+j*512) for j in range(ny) for i in range(nx)]
     return crops
@@ -77,7 +91,7 @@ def zip_images(zips, seed):
     last = None
     for zf, n, x, y in (crops[i] for i in sel):
         if last != (zf, n):
-            im = Image.open(zipfile.ZipFile(zf).open(n)).convert("RGB"); last = (zf, n)
+            im = _open(zf, n).convert("RGB"); last = (zf, n)
         yield f"{os.path.basename(n)[:-4]}_{x}_{y}.png", np.array(im.crop((x, y, x+512, y+512)))
 
 def alaska_ids():
