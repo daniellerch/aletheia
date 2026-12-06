@@ -4,10 +4,11 @@ This page reports how well the attacks of Aletheia that do not use trained
 models work: the structural attacks to LSB replacement, the calibration
 attack to F5, the double JPEG compression detector, the checks for data
 after the end of the image and in the metadata, the search of messages
-written sequentially in the LSBs and the JPEG compatibility attack. The trained models are
+written sequentially in the LSBs, the JPEG compatibility attack and the
+detection of robust steganography (QIM). The trained models are
 documented in [aletheia-models](aletheia-models/README.md).
 
-All the numbers were measured between 2026-12-01 and 2026-12-02 with the code of this
+All the numbers were measured between 2026-12-01 and 2026-12-06 with the code of this
 repository, with the default thresholds of each command, unless stated
 otherwise. They are a reference, not a guarantee: the results depend on the
 images, and on images different from the ones used here they can be better
@@ -23,9 +24,10 @@ Contents:
 6. [Messages written sequentially in the LSBs](#messages-written-sequentially-in-the-lsbs)
 7. [Sequential messages located by WS](#sequential-messages-located-by-ws)
 8. [JPEG compatibility](#jpeg-compatibility)
-9. [Not measured](#not-measured)
-10. [Reproducing the measurements](#reproducing-the-measurements)
-11. [References](#references)
+9. [Robust steganography (QIM)](#robust-steganography-qim)
+10. [Not measured](#not-measured)
+11. [Reproducing the measurements](#reproducing-the-measurements)
+12. [References](#references)
 
 
 ## Image sets
@@ -468,6 +470,134 @@ of quality 71 and edited afterwards: the attack is right that the pixels
 were modified. About 1-2 s per image of 512x512.
 
 
+## Robust steganography (QIM)
+
+Command `qim-check`. Robust steganography and watermarking hide the message
+with quantization index modulation (QIM) [18]: each bit moves a transform
+coefficient to one of two interleaved lattices, delta*Z for 0 and
+delta*Z + delta/2 for 1, so the message survives changes smaller than
+delta/4. The variants measured are those of the simulators of Aletheia:
+
+| Simulator | Domain | Scheme | Default delta |
+|-----------|--------|--------|---------------|
+| `qim-dct-sim` | 8x8 DCT of the luminance, 15 coefficients with 3 <= u+v <= 5 | Plain QIM | 16 |
+| `qim-dct-dither-sim` | The same | Dither modulation [18]: a secret dither shifts the lattices of each coefficient | 16 |
+| `dc-qim-dct-sim` | The same | Distortion-compensated QIM [18], scalar Costa scheme [19]: dither and only a fraction alpha = 0.7 of the move | 16 |
+| `stdm-dct-sim` | The same | Spread-transform dither modulation [18]: one bit per block, on the projection of its 15 coefficients on a secret direction | 40 |
+| `qim-dwt-sim` | Haar wavelet of the luminance, level 2, HL and LH | Plain QIM | 16 |
+| `qim-jpeg-sim`, `qim-jpeg-dither-sim`, `dc-qim-jpeg-sim`, `stdm-jpeg-sim` | Quantized luminance coefficients of a JPEG, the same 15 frequencies | The same four schemes | 4 quantization steps (8 for DC-QIM and STDM) |
+
+The payload is the fraction of the coefficients of the band that carry a
+bit (STDM: the fraction of the blocks). In color images the change of the
+luminance is added to R, G and B, so the chroma does not change.
+
+**Uncompressed images.** Plain QIM leaves the values of a coefficient
+concentrated on the multiples of T = delta/2: the mean of
+exp(2*pi*i*x/T) has a modulus R close to 1. The lattice only exists in the
+grid of the embedding, so the same R measured in a grid shifted by half a
+block is the reference of the image without the lattice. The score is the
+largest difference, over the 64 DCT positions and the periods T from 3 to 32
+(delta from 6 to 64), times the square root of the number of coefficients,
+and the verdict is "hidden data" above 6. The dithered variants leave no
+lattice, but their noise also lowers R in the shifted grid, so they raise
+the score less. The same measure is made in the Haar wavelet (levels 2 and
+3, grid of 4 and 8 pixels), in each subband and in HL and LH together (a
+message spread over both doubles its coefficients), where the verdict
+requires the lattice to hold away from 0 (coefficients with
+|x| >= 0.75*T), with a threshold of 7: the photographs of some cameras have
+a structure aligned with the grid of the wavelet near 0. The same test away from 0 tells a lattice of plain QIM
+(which moves the coefficients to +-T, +-2T...) from the dithered variants,
+which are reported as "changes aligned with the grid". The grid is assumed
+to start at pixel (0, 0): a cropped stego is not detected. Level 1 of the
+wavelet and steps below 6 are not searched (structures of 2 and 4 pixels of
+demosaicking and resizing).
+
+**Images that come from a JPEG.** A decompressed JPEG also has a lattice in
+the 8x8 DCT, the one of its quantization. It is recognized by two lattices
+that the simulators do not make: the one of the DC coefficient and, in
+color, the ones of the chroma Cb and Cr (8x8 grid, or 16x16 for 4:2:0). The
+DC alone is not enough: above quality 95 its step is 1, which the rounding
+to pixels erases. These images are passed to the [JPEG
+compatibility](#jpeg-compatibility) attack, which detects any change of the
+pixels after the decompression. When that attack finds no JPEG at all in
+the luminance (the QIM changes were too large) and there is a lattice in
+the 8x8 DCT, the verdict is "hidden data": the image has traces of a JPEG
+that its luminance no longer fits. In the wavelet this needs a delta of 10
+or more: the quantization of the JPEG itself leaves a lattice with delta 6
+to 9 in its grid of 4 pixels, so QIM in the wavelet with a smaller delta is
+not detected in these images.
+
+**JPEG files.** QIM on the quantized coefficients leaves a comb in their
+histogram: the multiples of T are full and their neighbours empty. The
+score is the z of the counts at the multiples of T against the mean of
+their neighbours, at the best frequency and T (2 to 8 quantization steps),
+with a threshold of 6. The dithered variants spread the values over all
+the integers and are not detected.
+
+Uncompressed sets of the [LSB attacks](#image-sets), 1000 images each, % of
+images reported as stego by `qim-check` (or, for an image that comes from a
+JPEG, by the JPEG compatibility attack); *Covers* is the percentage of
+covers not reported as stego. Default delta:
+
+| Set | Covers | QIM 0.10 | QIM 0.40 | DM 0.10 | DM 0.40 | DC-QIM 0.10 | DC-QIM 0.40 | STDM 0.10 | STDM 0.40 | QIM DWT 0.10 | QIM DWT 0.40 |
+|-----|--------|----------|----------|---------|---------|-------------|-------------|-----------|-----------|--------------|--------------|
+| BOSSbase | 100.0% | 98.7% | 99.8% | 72.0% | 91.4% | 51.7% | 85.1% | 22.5% | 78.8% | 99.8% | 100.0% |
+| BOWS2 | 99.2% | 97.2% | 100.0% | 65.2% | 87.0% | 38.9% | 80.4% | 6.6% | 73.9% | 99.8% | 100.0% |
+| ALASKA2 TIFF | 99.4% | 89.7% | 99.9% | 42.5% | 68.3% | 28.7% | 55.5% | 13.0% | 49.8% | 98.9% | 100.0% |
+| DIV2K | 99.6% | 95.1% | 99.8% | 44.6% | 78.3% | 28.2% | 62.5% | 10.4% | 54.8% | 96.7% | 100.0% |
+| ALASKA2 JPEG | 100.0% | 71.4% | 73.5% | 63.9% | 69.8% | 61.6% | 67.5% | 59.1% | 66.0% | 72.8% | 75.0% |
+| CLIC mobile | 99.6% | 94.9% | 99.6% | 48.8% | 85.6% | 27.5% | 72.6% | 7.6% | 63.3% | 90.1% | 99.0% |
+| CLIC professional | 99.4% | 94.1% | 98.9% | 48.7% | 74.5% | 33.6% | 62.6% | 12.2% | 54.7% | 93.0% | 99.3% |
+
+DM is dither modulation (`qim-dct-dither-sim`). Other values of delta,
+payload 0.40:
+
+| Set | QIM delta 8 | QIM delta 24 | DM delta 8 | DM delta 24 |
+|-----|-------------|--------------|------------|-------------|
+| BOSSbase | 99.9% | 99.7% | 71.5% | 95.7% |
+| BOWS2 | 100.0% | 100.0% | 63.2% | 91.9% |
+| ALASKA2 TIFF | 99.9% | 99.9% | 41.9% | 78.9% |
+| DIV2K | 99.8% | 99.6% | 44.4% | 89.0% |
+| ALASKA2 JPEG | 73.0% | 73.6% | 64.5% | 72.4% |
+| CLIC mobile | 99.5% | 98.9% | 50.6% | 91.0% |
+| CLIC professional | 99.2% | 99.1% | 47.4% | 88.1% |
+
+Of the images reported as stego by `qim-check` itself, those identified as
+a lattice of plain QIM: 41.1% with QIM 0.10, 99.2% with QIM 0.40, 99.9% and
+100% with QIM in the wavelet, and 0.0-0.3% with the dithered variants (the
+right answer: they are reported as changes aligned with the grid).
+
+The ALASKA2 JPEG set is decompressed JPEG of several qualities: 83.3% of the
+covers are recognized as coming from a JPEG (the rest, mostly of quality
+100, have no lattice and are reported as cover), and the detection is that
+of the JPEG compatibility attack, which has no verdict above quality 92. In
+CLIC mobile, photographs of phones that were JPEG, the luminance of the
+covers has no lattice in the DCT and the stegos are detected by `qim-check`
+or by the luminance that fits no JPEG (5.7% of the covers have the lattice
+of the JPEG in the wavelet and are recognized as JPEG without a verdict). The false positives of the other sets are covers
+with a structure aligned with the 8x8 grid (the maximum score of the covers
+of BOSSbase was 4.7, while BOWS2, ALASKA2 TIFF and DIV2K have a few covers
+up to 13-21).
+
+JPEG files: 1000 images of ALASKA2 JPEG (the original files of the ALASKA2
+JPEG set), % reported as stego:
+
+| Quality | Images | Covers | QIM 0.10 | QIM 0.40 | QIM delta 8, 0.40 | DM, DC-QIM and STDM (0.10 and 0.40) |
+|---------|--------|--------|----------|----------|-------------------|-------------------------------------|
+| 85 or less | 390 | 0.0% | 49.5% | 100.0% | 100.0% | 0.0% |
+| 86-95 | 277 | 0.0% | 51.6% | 100.0% | 100.0% | 0.0% |
+| 96-100 | 333 | 0.3% | 73.6% | 100.0% | 100.0% | 0.3% |
+
+The only false positive is a cover of quality 99 (z 9.5; the 99th
+percentile of the covers was 3.2), which is also the only "detection" of
+the dithered variants. These need a trained model: the dither makes the
+coefficients look like those of a cover, and the calibration by cropping
+and recompressing, which would give the reference histogram, is itself
+changed by the large QIM steps.
+
+About 1 s per uncompressed image of 512x512 and 0.6 s per JPEG file.
+
+
 ## Not measured
 
 - `triples`: implemented in Octave, slower; not included.
@@ -481,7 +611,10 @@ The scripts are in [testing/attacks](testing/attacks): `prepare.py` builds
 the image sets, `experiments.py` runs the attacks, `analyze.py` prints the
 tables of this page, `lsb_messages.py` those of the messages in the LSBs,
 `ws_sequential.py` those of the sequential messages located by WS and
-`jpeg_compatibility.py` those of the JPEG compatibility attack (the other decoders need jpeglib). They need BOSSbase 1.01, the first part of the BOWS2
+`jpeg_compatibility.py` those of the JPEG compatibility attack (the other decoders need jpeglib)
+and `qim.py` those of robust steganography (`python3 qim.py` measures and
+`python3 qim.py table` prints the tables; it needs Octave for the JPEG
+files). They need BOSSbase 1.01, the first part of the BOWS2
 originals (`bows2-1g.tar.gz`), `DIV2K_valid_HR.zip` and
 `DIV2K_train_HR.zip`, the CLIC 2020 mobile and professional zips (train and
 valid), the external code of Aletheia (`./aletheia.py download-external`),
@@ -570,3 +703,11 @@ on the machine, so those numbers can change slightly.
 
 17. S. Trivedi and R. Chandramouli. Secret Key Estimation in Sequential
     Steganography. IEEE Transactions on Signal Processing 53(2), 2005.
+
+18. B. Chen and G. W. Wornell. Quantization Index Modulation: A Class of
+    Provably Good Methods for Digital Watermarking and Information
+    Embedding. IEEE Transactions on Information Theory, 47(4), 2001.
+
+19. J. J. Eggers, R. Bäuml, R. Tzschoppe and B. Girod. Scalar Costa Scheme
+    for Information Embedding. IEEE Transactions on Signal Processing,
+    51(4), 2003.

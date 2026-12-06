@@ -17,8 +17,8 @@ test material; their source identifiers are recorded in `manifest.json`.
 | `pairs/jpeg` | 16 matching JPEG cover/coefficient-change files | `print-dct-diffs`, `split-sets`, ML smoke runs |
 | `pairs/dci` | 16 matching JPEG cover/stego/double-stego files | `split-sets-dci`, DCI workflows |
 | `bruteforce` | F5, Steghide, OutGuess and OpenStego stegos plus a known wordlist | all `brute-force-*` commands |
-| `qim/spatial` | 6 PNG covers and 10 stegos of the robust QIM simulators for bitmaps | QIM simulators and their detection |
-| `qim/jpeg` | 6 JPEG covers and 8 stegos of the robust QIM simulators for JPEG | JPEG QIM simulators and their detection |
+| `qim/spatial` | 6 never-compressed PNG covers and 10 stegos of the robust QIM simulators for bitmaps | QIM simulators, `qim-check` |
+| `qim/jpeg` | 6 JPEG covers and 8 stegos of the robust QIM simulators for JPEG | JPEG QIM simulators, `qim-check` |
 
 ## What each image is
 
@@ -65,20 +65,23 @@ The stegos are random embeddings: making them again gives different files.
 
 ### `qim/spatial`
 
-Robust embedding, as in watermarking: the six covers of `auto` as PNG and two
-stegos of each QIM simulator for bitmaps, at payload 0.40 and with the
-default step (16; 40 in STDM). All of them change only the luminance and
-keep the message after a JPEG recompression of quality 90 (STDM even of
-quality 75).
+Robust embedding, as in watermarking: six covers that were never compressed
+(ALASKA2, TIFF version, saved as PNG) and two stegos of each QIM simulator
+for bitmaps, at payload 0.40 and with the default step (16; 40 in STDM). All
+of them change only the luminance and keep the message after a JPEG
+recompression of quality 90 (STDM even of quality 75). The covers are not
+the ones of `auto`: those are decompressed JPEG, whose 8x8 grid hides the
+lattice of QIM (`qim-check` then gives no verdict and refers to
+`jpeg-compatibility`).
 
 | File | What it is |
 | --- | --- |
-| `NNNNN_cover.png` | the cover (00084, 00124, 00312, 00420, 00604, 00759; the same as `input/spatial-color`) |
-| `00084_qim-dct.png`, `00124_qim-dct.png` | QIM in the mid-frequency 8x8 DCT coefficients, without dither (`qim-dct-sim`) |
-| `00312_qim-dct-dither.png`, `00420_qim-dct-dither.png` | dither modulation: QIM with a secret dither per coefficient (`qim-dct-dither-sim`) |
-| `00604_dc-qim-dct.png`, `00759_dc-qim-dct.png` | distortion-compensated QIM, alpha 0.7, with a secret dither (`dc-qim-dct-sim`) |
-| `00084_stdm-dct.png`, `00312_stdm-dct.png` | spread transform dither modulation, one bit per block (`stdm-dct-sim`) |
-| `00420_qim-dwt.png`, `00604_qim-dwt.png` | QIM in the HL and LH subbands of level 2 of the Haar wavelet (`qim-dwt-sim`) |
+| `NNNNN_cover.png` | the cover (ALASKA2 07900, 22203, 36088, 49744, 64185, 76230) |
+| `07900_qim-dct.png`, `22203_qim-dct.png` | QIM in the mid-frequency 8x8 DCT coefficients, without dither (`qim-dct-sim`) |
+| `36088_qim-dct-dither.png`, `49744_qim-dct-dither.png` | dither modulation: QIM with a secret dither per coefficient (`qim-dct-dither-sim`) |
+| `64185_dc-qim-dct.png`, `76230_dc-qim-dct.png` | distortion-compensated QIM, alpha 0.7, with a secret dither (`dc-qim-dct-sim`) |
+| `07900_stdm-dct.png`, `36088_stdm-dct.png` | spread transform dither modulation, one bit per block (`stdm-dct-sim`) |
+| `49744_qim-dwt.png`, `76230_qim-dwt.png` | QIM in the HL and LH subbands of level 2 of the Haar wavelet (`qim-dwt-sim`) |
 
 In flat areas, the change shows at high zoom as a fine texture of 8x8 blocks.
 

@@ -22,6 +22,7 @@
     "payload": 0.40,
     "spatial": ["qim-dct-sim", "qim-dct-dither-sim", "dc-qim-dct-sim", "stdm-dct-sim", "qim-dwt-sim"],
     "jpeg": ["qim-jpeg-sim", "qim-jpeg-dither-sim", "dc-qim-jpeg-sim", "stdm-jpeg-sim"],
+    "spatial_covers": "ALASKA2 TIFF 512 color (never compressed) 07900, 22203, 36088, 49744, 64185, 76230, as PNG",
     "delta": "default (spatial 16, 40 in stdm-dct-sim; JPEG 4 quantization steps, 8 in dc-qim-jpeg-sim and stdm-jpeg-sim)"
   },
   "bruteforce": {

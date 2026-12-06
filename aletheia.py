@@ -83,6 +83,9 @@ def main():
     elif sys.argv[1] == "jpeg-compatibility":
         options.structural.jpeg_compatibility()
 
+    elif sys.argv[1] == "qim-check":
+        options.structural.qim_check()
+
 
     # Calibration attacks
     elif sys.argv[1] == "calibration":

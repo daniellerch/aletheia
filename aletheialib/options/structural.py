@@ -117,7 +117,10 @@ doc = "\n" \
 "  - ws-score:      Accuracy of WS on a set of cover and stego images.\n" \
 "\n" \
 "  JPEG compatibility (uncompressed images that come from a JPEG):\n" \
-"  - jpeg-compatibility: Detect pixels modified after decompressing a JPEG.\n"
+"  - jpeg-compatibility: Detect pixels modified after decompressing a JPEG.\n" \
+"\n" \
+"  Robust steganography (quantization index modulation):\n" \
+"  - qim-check:     Detect QIM and similar robust embedding (DCT, wavelet, JPEG).\n"
 
 
 
@@ -391,5 +394,74 @@ def jpeg_compatibility():
         I = _read_planes(f)
         r = aletheialib.attacks.jpeg_compatibility(I)
         print(prefix+jpeg_compatibility_message(r))
+    sys.exit(0)
+# }}}
+
+
+# {{{ qim_check
+def qim_check_message(r, jpeg_file=False):
+    """ One line describing the result of attacks.qim_check() or
+        attacks.qim_check_jpeg() """
+    if jpeg_file:
+        if r["verdict"] == "stego":
+            n = len(r["positions"])
+            return (f"Hidden data found: lattice of QIM without dither, delta {r['delta']} "
+                    f"quantization steps, in {n} frequenc{'y' if n == 1 else 'ies'} "
+                    f"({', '.join(r['positions'][:4])}{', ...' if n > 4 else ''}; z {r['score']:.1f})")
+        return f"No lattice of QIM found (z {r['score']:.1f})"
+    if r["verdict"] == "jpeg":
+        return ("No verdict: the image comes from a JPEG, whose 8x8 grid hides the one of "
+                "QIM. JPEG compatibility: " + jpeg_compatibility_message(r["jpeg"]))
+    where = "the 8x8 DCT" if r["domain"] == "dct" else \
+            f"the Haar wavelet (level {r['domain'][3:]})"
+    if r["verdict"] == "stego" and r["jpeg"]:
+        return (f"Hidden data found: the image has traces of a JPEG, but its luminance "
+                f"fits no JPEG and has changes aligned with the grid of {where} "
+                f"(score {r['score']:.1f})")
+    if r["verdict"] == "stego":
+        if r["lattice"]:
+            n = len(r["positions"])
+            return (f"Hidden data found: lattice of QIM without dither, delta about "
+                    f"{r['delta']:g}, in {where}: {n} position{'s' if n != 1 else ''} "
+                    f"({', '.join(r['positions'][:4])}{', ...' if n > 4 else ''}; "
+                    f"score {r['score']:.1f})")
+        return (f"Hidden data found: changes aligned with the grid of {where} "
+                f"(score {r['score']:.1f}), as dither modulation, DC-QIM or STDM leave")
+    return f"No hidden data found (score {r['score']:.1f})"
+
+def qim_check():
+    if len(sys.argv) != 3:
+        print(sys.argv[0], "qim-check <image|dir>\n")
+        print("     Robust embedding with quantization index modulation (QIM) and similar")
+        print("     schemes. Uncompressed images: a lattice in the 8x8 DCT or the Haar")
+        print("     wavelet, compared with the same measure in a shifted grid. JPEG")
+        print("     images: a lattice in the quantized DCT coefficients. Dithered QIM in")
+        print("     JPEG coefficients is not detected (see README-ATTACKS.md).")
+        print("")
+        sys.exit(0)
+    path = sys.argv[2]
+    if os.path.isdir(path):
+        files = sorted(glob.glob(os.path.join(path, '*.*')))
+    elif os.path.isfile(path):
+        files = [path]
+    else:
+        print("Please, provide a valid image or directory!\n")
+        sys.exit(1)
+    jpeg_toolbox = False
+    for f in files:
+        prefix = os.path.basename(f)+": " if len(files) > 1 else ""
+        if aletheialib.utils.is_palette_image(f):
+            print(prefix+"Not checked: "+aletheialib.utils.PALETTE_ERROR)
+            continue
+        if not aletheialib.utils.is_valid_image(f):
+            print(prefix+"Not checked: not a valid image")
+            continue
+        if aletheialib.utils.is_jpeg_file(f):
+            if not jpeg_toolbox:
+                aletheialib.utils.download_octave_jpeg_toolbox()
+                jpeg_toolbox = True
+            print(prefix+qim_check_message(aletheialib.attacks.qim_check_jpeg(f), True))
+        else:
+            print(prefix+qim_check_message(aletheialib.attacks.qim_check(_read_planes(f))))
     sys.exit(0)
 # }}}

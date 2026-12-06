@@ -1895,3 +1895,248 @@ def jpeg_compatibility(I):
         r["verdict"] = "cover"
     return r
 # }}}
+
+# {{{ QIM
+# Detection of robust embedding with quantization index modulation (QIM) and
+# similar schemes (see stegosim.py). QIM moves the coefficients that carry
+# a bit (8x8 DCT or wavelet) to the lattice (delta/2)*Z, so their values
+# modulo T = delta/2 concentrate: the mean of exp(2*pi*i*x/T) has a modulus
+# R close to 1. The lattice only exists in the grid where the image was
+# embedded, so the same R measured in a grid shifted by half a block is the
+# reference of the image without the lattice. The score is the largest
+# difference, over coefficient positions and periods T, times the square
+# root of the number of coefficients (the noise of R is about 1/sqrt(N)).
+# The dithered variants (dither modulation, DC-QIM, STDM) leave no lattice,
+# but their noise also lowers R in the shifted grid, so they raise the score
+# less, mostly through coefficients near 0 (with a long period, values near
+# 0 look like a lattice). A lattice of plain QIM is told apart because it
+# also holds away from 0: the same dR, only with the coefficients of
+# |x| >= 0.75*T, which QIM moves to +-T, +-2T... and the dithered variants
+# do not, as a z (dR times the square root of their number). In the wavelet
+# it is also measured in HL and LH together, which doubles the coefficients
+# of a message spread over both, and
+# this lattice away from 0 is required for the verdict: photographs of some
+# cameras have a structure aligned with the grid of the wavelet that raises
+# the score without any lattice.
+# An image decompressed from a JPEG has a lattice in the 8x8 DCT too. It is
+# told apart by two lattices the QIM simulators do not make: the one of the
+# DC coefficient (not used to embed) and, in a color image, the ones of the
+# chroma Cb and Cr (the simulators only change the luminance), in the 8x8
+# grid or, for 4:2:0, in the 16x16 one. The DC alone is not enough: above
+# quality 95 its step is 1, which the rounding to pixels erases, while the
+# steps of the high frequencies of the luminance still leave a lattice. A
+# JPEG gets no verdict and the JPEG compatibility attack, which detects any
+# change after the decompression, is the one to use. If that attack finds
+# no JPEG in the luminance (QIM changed it too much), the image has traces
+# of a JPEG that its luminance no longer fits, and with a lattice in the 8x8
+# DCT the verdict is stego. In the wavelet the quantization of the JPEG
+# itself leaves a lattice with delta 6-9 in the grid of 4 pixels, so there
+# delta must be 10 or more. A
+# grayscale JPEG of quality above 95 is not recognized.
+
+# T = delta/2. Steps below 6 are not searched: they do not survive even a
+# mild change of the image, and small periods give false positives with
+# images that have a structure of 2 or 4 pixels (resized, demosaicked).
+QIM_PERIODS = np.arange(3.0, 32.01, 0.25)
+QIM_MAX_COEFFICIENTS = 16384                # per position (sampled above)
+QIM_THRESHOLD = 6.0                         # score of the verdict
+QIM_WAVELET_PERIODS = QIM_PERIODS[::2]      # the wavelet is searched with steps of 1
+QIM_LATTICE_THRESHOLD = 5.0                 # z of the lattice away from 0 (plain QIM)
+QIM_WAVELET_THRESHOLD = 7.0                 # the same, verdict in the wavelet
+QIM_DC_PERIODS = np.arange(1.0, 16.01, 0.25)  # steps of the DC of a JPEG
+QIM_JPEG_DC = 6.0                           # z of the DC lattice: comes from a JPEG
+QIM_JPEG_CHROMA = 8.0                       # z of the chroma lattice: comes from a JPEG
+QIM_JPEG_WAVELET_DELTA = 10.0               # wavelet of a JPEG: its own lattice has delta 6-9
+QIM_LATTICE_FAR = 0.75                      # "away from 0": |x| >= this times T
+QIM_LATTICE_MIN = 50                        # coefficients needed away from 0
+QIM_JPEG_PERIODS = range(2, 9)              # T = delta/2 in quantization steps
+QIM_JPEG_THRESHOLD = 6.0                    # z of the comb of the histogram
+
+def _qim_luminance(I):
+    """ Luminance as float (ITU-R BT.601); the simulators change it and add
+        the change to R, G and B """
+    if I.ndim == 2:
+        return I.astype(np.float64)
+    if I.shape[2] < 3:
+        return I[:, :, 0].astype(np.float64)
+    X = I[:, :, :3].astype(np.float64)
+    return 0.299*X[:,:,0] + 0.587*X[:,:,1] + 0.114*X[:,:,2]
+
+def _qim_sample(X):
+    """ At most QIM_MAX_COEFFICIENTS rows, evenly spread """
+    if X.shape[0] <= QIM_MAX_COEFFICIENTS:
+        return X
+    return X[np.linspace(0, X.shape[0]-1, QIM_MAX_COEFFICIENTS).astype(int)]
+
+def _qim_lattice(X, periods=QIM_PERIODS):
+    """ X (N, positions): R of exp(2*pi*i*x/T) for each position and period,
+        array (positions, periods) """
+    X = X.astype(np.float32)
+    R = np.empty((X.shape[1], len(periods)), np.float32)
+    for k in range(0, len(periods), 16):
+        T = np.asarray(periods[k:k+16], dtype=np.float32)
+        ang = (2*np.pi)*X[:, :, None]/T[None, None, :]
+        R[:, k:k+16] = np.hypot(np.cos(ang).mean(axis=0), np.sin(ang).mean(axis=0))
+    return R
+
+def _qim_far_z(a, s, T):
+    """ z of the lattice with period T of the coefficients away from 0:
+        dR (aligned minus shifted) times the square root of their number,
+        for each position """
+    out = np.zeros(a.shape[1])
+    for i in range(a.shape[1]):
+        R, n = [], []
+        for X in (a[:, i], s[:, i]):
+            X = X[np.abs(X) >= QIM_LATTICE_FAR*T]
+            if X.size < QIM_LATTICE_MIN:
+                R = None
+                break
+            R.append(abs(np.exp(2j*np.pi*X/T).mean()))
+            n.append(X.size)
+        if R:
+            out[i] = (R[0] - R[1])*np.sqrt(min(n))
+    return out
+
+def _qim_domains(Y):
+    """ For each domain: name, names of its positions and the coefficients
+        (N, positions) in the grid of the embedding and in the shifted one """
+    out = []
+    a, s = stegosim.block_dct(Y).reshape(-1, 64)[:, 1:], \
+           stegosim.block_dct(Y[4:, 4:]).reshape(-1, 64)[:, 1:]
+    names = [f"DCT ({u},{v})" for u in range(8) for v in range(8)][1:]
+    out.append(("dct", names, a, s))
+    # Levels 2 and 3 only: level 1, shifted by one pixel, changes the phase of
+    # the 2x2 color filter of the camera, which gives false positives
+    for level in (2, 3):
+        def subbands(Z):
+            h, w = Z.shape[0]//2**level*2**level, Z.shape[1]//2**level*2**level
+            LL = Z[:h, :w]
+            for _ in range(level):
+                LL, HL, LH, HH = stegosim.haar2(LL)
+            return np.stack([HL.reshape(-1), LH.reshape(-1), HH.reshape(-1)], axis=1)
+        shift = 2**(level-1)
+        out.append((f"dwt{level}", [f"Haar level {level} {b}" for b in ("HL", "LH", "HH")],
+                    subbands(Y), subbands(Y[shift:, shift:])))
+    return out
+
+def _qim_dc_z(Y):
+    """ z of the lattice of the DC coefficient of the 8x8 blocks (aligned
+        minus shifted grid). A JPEG quantizes the DC with its own step; the
+        QIM simulators do not change it """
+    a = _qim_sample(stegosim.block_dct(Y).reshape(-1, 64)[:, :1])
+    s = _qim_sample(stegosim.block_dct(Y[4:, 4:]).reshape(-1, 64)[:, :1])
+    d = (_qim_lattice(a, QIM_DC_PERIODS) - _qim_lattice(s, QIM_DC_PERIODS))[0]
+    return float(d.max()*np.sqrt(min(a.shape[0], s.shape[0])))
+
+def _qim_chroma_z(I):
+    """ z of the lattice of Cb and Cr in the 8x8 DCT (aligned minus shifted
+        grid), at full resolution and at half resolution (4:2:0). 0 for a
+        grayscale image """
+    if I.ndim < 3 or I.shape[2] < 3:
+        return 0.0
+    X = I[:, :, :3].astype(np.float64)
+    cb = -0.168736*X[:,:,0] - 0.331264*X[:,:,1] + 0.5*X[:,:,2]
+    cr = 0.5*X[:,:,0] - 0.418688*X[:,:,1] - 0.081312*X[:,:,2]
+    z = 0.0
+    for C in (cb, cr):
+        h, w = C.shape[0]//2*2, C.shape[1]//2*2
+        for D in (C, C[:h, :w].reshape(h//2, 2, w//2, 2).mean(axis=(1, 3))):
+            if min(D.shape) < 16:
+                continue
+            a = _qim_sample(stegosim.block_dct(D).reshape(-1, 64))
+            s = _qim_sample(stegosim.block_dct(D[4:, 4:]).reshape(-1, 64))
+            d = _qim_lattice(a, QIM_DC_PERIODS) - _qim_lattice(s, QIM_DC_PERIODS)
+            z = max(z, float(d.max()*np.sqrt(min(a.shape[0], s.shape[0]))))
+    return z
+
+def qim_check(I):
+    """ QIM attack on an uncompressed image (HxW or HxWxC). Returns a dict:
+        'verdict' ("stego", "cover" or "jpeg" if the image comes from a JPEG),
+        'scores' (score of each domain: "dct", "dwt2", "dwt3"), 'score' and
+        'threshold' of the domain that exceeds its threshold the most,
+        its 'domain', 'position' and 'delta' (2T), 'lattice' (True if it is
+        a lattice of plain QIM, with the positions that share it in
+        'positions'), 'dc' and 'chroma' (z of the lattice of the DC
+        coefficient and of the chroma) and 'jpeg' (result of
+        jpeg_compatibility() for an image that comes from a JPEG) """
+    Y = _qim_luminance(I)
+    best, scores = None, {}
+    for domain, names, a, s in _qim_domains(Y):
+        a, s = _qim_sample(a), _qim_sample(s)
+        n = min(a.shape[0], s.shape[0])
+        if domain == "dct":
+            Ra, Rs = _qim_lattice(a), _qim_lattice(s)
+            dR = Ra - Rs
+            p, t = np.unravel_index(np.argmax(dR), dR.shape)
+            score, T = float(dR[p, t]*np.sqrt(n)), QIM_PERIODS[t]
+            z = _qim_far_z(a, s, T)
+        else:
+            # the lattice away from 0, at its best period, in each subband and
+            # in HL and LH together (a message spread over both)
+            def far(T):
+                pair = _qim_far_z(a[:, :2].reshape(-1, 1), s[:, :2].reshape(-1, 1), T)
+                return np.concatenate([_qim_far_z(a, s, T), pair])
+            Z = np.stack([far(T) for T in QIM_WAVELET_PERIODS], axis=1)
+            names = names + [names[0] + "+LH"]
+            p, t = np.unravel_index(np.argmax(Z), Z.shape)
+            score, T = float(Z[p, t]), QIM_WAVELET_PERIODS[t]
+            z = Z[:, t]
+        scores[domain] = score
+        threshold = QIM_THRESHOLD if domain == "dct" else QIM_WAVELET_THRESHOLD
+        if best is None or score/threshold > best["score"]/best["threshold"]:
+            peak = z > QIM_LATTICE_THRESHOLD
+            best = {"score": score, "threshold": threshold, "domain": domain,
+                    "position": names[p], "delta": float(2*T),
+                    "lattice": bool(peak[p]),
+                    "positions": [names[i] for i in np.flatnonzero(peak)]}
+    best["scores"] = scores
+    best["dc"] = _qim_dc_z(Y)
+    best["chroma"] = _qim_chroma_z(I)
+    best["verdict"] = "stego" if best["score"] > best["threshold"] else "cover"
+    best["jpeg"] = None
+    if best["verdict"] == "stego" and (best["dc"] > QIM_JPEG_DC or best["chroma"] > QIM_JPEG_CHROMA):
+        best["verdict"], best["jpeg"] = "jpeg", jpeg_compatibility(I)
+        # traces of a JPEG, but a luminance that fits no JPEG and a lattice in
+        # its 8x8 DCT: it was changed after the decompression
+        if best["jpeg"]["verdict"] == "no-jpeg" and \
+           (best["domain"] == "dct" or best["delta"] >= QIM_JPEG_WAVELET_DELTA):
+            best["verdict"] = "stego"
+    return best
+
+def qim_check_jpeg(path):
+    """ QIM attack on the quantized luminance coefficients of a JPEG file: a
+        lattice (delta/2)*Z in the coefficients of a frequency fills the
+        histogram at the multiples of T = delta/2 and empties their
+        neighbours. Returns a dict: 'verdict', 'score' (z of that comb at the
+        best frequency and T), 'position', 'delta' (2T, in quantization
+        steps) and 'positions' (frequencies with the same comb) """
+    from aletheialib import octave_interface
+    return qim_check_coefficients(np.asarray(octave_interface._jpeg_luma_many([path])[0]))
+
+def qim_check_coefficients(C):
+    """ qim_check_jpeg() on the luminance coefficients C, as read by
+        jpeg_read (8x8 blocks in place) """
+    B = stegosim.jpeg_blocks(C).reshape(-1, 64).astype(np.int64)
+    names = [f"DCT ({u},{v})" for u in range(8) for v in range(8)]
+    best = {"score": 0.0, "position": None, "delta": None, "positions": []}
+    for T in QIM_JPEG_PERIODS:
+        zs = np.zeros(64)
+        for f in range(1, 64):
+            c = B[:, f]
+            c = c[c != 0]
+            if c.size == 0:
+                continue
+            m = int(np.abs(c).max()) + 2
+            h = np.bincount(c + m, minlength=2*m+1).astype(np.float64)
+            k = np.array([k for k in range(-m+1, m) if k != 0 and k % T == 0])
+            if k.size == 0:
+                continue
+            num, den = h[k+m].sum(), ((h[k-1+m] + h[k+1+m])/2).sum()
+            zs[f] = (num-den)/np.sqrt(num+den+1)
+        f = int(np.argmax(zs))
+        if zs[f] > best["score"]:
+            best = {"score": float(zs[f]), "position": names[f], "delta": 2*T,
+                    "positions": [names[i] for i in np.flatnonzero(zs > QIM_JPEG_THRESHOLD)]}
+    best["verdict"] = "stego" if best["score"] > QIM_JPEG_THRESHOLD else "cover"
+    return best
+# }}}
