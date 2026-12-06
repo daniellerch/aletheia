@@ -35,6 +35,7 @@ Aletheia addresses two main needs. Firstly, it aims to provide specialized analy
 00759_cover.jpg        0.0     0.0  (1.0)    0.4  (0.7)   [0.7] (0.5) 
 
 Data after the end of the image: none
+Robust steganography (QIM): none
 Metadata:
   00312_f5.jpg: Hidden data indication: F5 signature: gd-jpeg comment written by the Java encoder of F5, not by gd/libjpeg
   00124_f5.jpg: Hidden data indication: F5 signature: gd-jpeg comment written by the Java encoder of F5, not by gd/libjpeg
@@ -97,6 +98,7 @@ JPEG compatibility (images that come from a JPEG):
   00312_lsbr.png: Hidden data found: the image comes from a JPEG (libjpeg quality 75), and 4078 of 4080 blocks were modified after the decompression
   00420_hill.png: No verdict: it comes from a JPEG (libjpeg quality 95), but the quality is too high for the attack
   00759_lsbr.png: Hidden data found: the image comes from a JPEG (libjpeg quality 90), and 2834 of 2834 blocks were modified after the decompression
+Robust steganography (QIM): none
 Metadata: nothing suspicious
 
  *  Probability of steganographic content using the indicated method

@@ -426,6 +426,30 @@ def auto():
     elif bitmap_files or gray_bitmaps:
         print("JPEG compatibility: no image comes from a JPEG")
 
+    # Robust steganography: only the images with hidden data are listed (an
+    # image that comes from a JPEG has no QIM verdict: the JPEG compatibility
+    # section above covers it)
+    from aletheialib.options.structural import qim_check_message
+    qim_lines = []
+    for f in files + gray_files:
+        source = nn.source_path(f)
+        if aletheialib.utils.is_palette_image(source) or not aletheialib.utils.is_valid_image(source):
+            continue
+        if aletheialib.utils.is_jpeg_file(source):
+            download_octave_jpeg_toolbox()
+            r = aletheialib.attacks.qim_check_jpeg(source)
+            jpeg_file = True
+        else:
+            r = aletheialib.attacks.qim_check(_read_planes(source))
+            jpeg_file = False
+        if r["verdict"] == "stego":
+            qim_lines.append(f"  {os.path.basename(source)}: {qim_check_message(r, jpeg_file)}")
+    if qim_lines:
+        print("Robust steganography (QIM):")
+        print("\n".join(qim_lines))
+    else:
+        print("Robust steganography (QIM): none")
+
     meta_lines = []
     for f in files + gray_files:
         source = nn.source_path(f)
