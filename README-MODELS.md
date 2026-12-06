@@ -232,14 +232,18 @@ JPEG images from the test part of the training split (not used for
 training) and 200 crops of DIV2K [[18](#references)], with the original
 Java implementation of F5 and the payload in bits per nonzero AC
 coefficient. The model is `effnetb0-A-alaska2-nsf5`, without DCI; an image
-is detected when the prediction is above 0.5. In parentheses, the
-calibration attack on the same images, from README-ATTACKS:
+is detected when the prediction is above 0.5. For comparison, the table
+also shows the calibration attack, which does not use training, on the
+same images (measured in README-ATTACKS):
 
-| Images | Cover (false positives) | F5 0.10 | F5 0.20 | F5 0.40 |
-|--------|------------------------:|--------:|--------:|--------:|
-| ALASKA2, original cover / F5 on the JPEG (keeping its quality) | 14.7% (4.0%) | 94.3% (27.7%) | 99.3% (73.3%) | 97.7% (95.3%) |
-| ALASKA2, cover recompressed with quality 80 / F5 on the decoded image (quality 80) | 34.0% (6.0%) | 79.3% (20.7%) | 96.0% (68.7%) | 99.0% (97.3%) |
-| DIV2K, cover compressed with quality 80 / F5 with quality 80 | 16.5% (11.5%) | 94.0% (28.5%) | 98.5% (68.3%) | 98.5% (93.0%) |
+| Images | Detector | Cover (false positives) | F5 0.10 | F5 0.20 | F5 0.40 |
+|--------|----------|------------------------:|--------:|--------:|--------:|
+| ALASKA2: original cover; F5 on the JPEG, keeping its quality | nsF5 model | 14.7% | 94.3% | 99.3% | 97.7% |
+| | Calibration | 4.0% | 27.7% | 73.3% | 95.3% |
+| ALASKA2: cover recompressed with quality 80; F5 on the decoded image, quality 80 | nsF5 model | 34.0% | 79.3% | 96.0% | 99.0% |
+| | Calibration | 6.0% | 20.7% | 68.7% | 97.3% |
+| DIV2K: cover compressed with quality 80; F5 with quality 80 | nsF5 model | 16.5% | 94.0% | 98.5% | 98.5% |
+| | Calibration | 11.5% | 28.5% | 68.3% | 93.0% |
 
 - The nsF5 model detects F5 well, also at payload 0.10, where the
   calibration attack detects less than 30%.
