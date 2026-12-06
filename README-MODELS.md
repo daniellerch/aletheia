@@ -41,21 +41,21 @@ The model files are named `<network>-<A|B>-<image set>-<method>`:
 
 EfficientNet-B0 models, color images:
 
-| Method | JPEG images | Uncompressed images | A | B | Used by `auto` | In StegoScan |
-|--------|:-:|:-:|:-:|:-:|:-:|:-:|
-| Steghide [[9](#references)] | ✓ | | ✓ | ✓ | ✓ | ✓ |
-| nsF5 [[10](#references)] (also F5 [[11](#references)]) | ✓ | | ✓ | ✓ | ✓ | ✓ |
-| J-UNIWARD [[12](#references)] | ✓ | | ✓ | ✓ | ✓ | ✓ |
-| J-UNIWARD + Wiener filter | ✓ | | ✓ | ✓ | | |
-| J-MiPOD [[13](#references)] | ✓ | | ✓ | ✓ | | |
-| OutGuess [[14](#references)] | ✓ | | ✓ | ✓ | | |
-| LSB replacement | | ✓ | ✓ | | | ✓ |
-| LSB matching | | ✓ | ✓ | ✓ | ✓ | ✓ |
-| HILL [[15](#references)] | | ✓ | ✓ | ✓ | ✓ | ✓ |
-| S-UNIWARD [[12](#references)] | | ✓ | ✓ | ✓ | ✓ | ✓ |
-| HILL and S-UNIWARD (one model for both) | | ✓ | ✓ | ✓ | | |
-| SteganoGAN [[16](#references)] | | ✓ | ✓ | ✓ | | |
-| HILL, ALASKA v1 | | ✓ | ✓ | ✓ | | |
+| Method | JPEG images | Uncompressed images | A | B | Used by `auto` |
+|--------|:-:|:-:|:-:|:-:|:-:|
+| Steghide [[9](#references)] | ✓ | | ✓ | ✓ | ✓ |
+| nsF5 [[10](#references)] (also F5 [[11](#references)]) | ✓ | | ✓ | ✓ | ✓ |
+| J-UNIWARD [[12](#references)] | ✓ | | ✓ | ✓ | ✓ |
+| J-UNIWARD + Wiener filter | ✓ | | ✓ | ✓ | |
+| J-MiPOD [[13](#references)] | ✓ | | ✓ | ✓ | |
+| OutGuess [[14](#references)] | ✓ | | ✓ | ✓ | |
+| LSB replacement | | ✓ | ✓ | | |
+| LSB matching | | ✓ | ✓ | ✓ | ✓ |
+| HILL [[15](#references)] | | ✓ | ✓ | ✓ | ✓ |
+| S-UNIWARD [[12](#references)] | | ✓ | ✓ | ✓ | ✓ |
+| HILL and S-UNIWARD (one model for both) | | ✓ | ✓ | ✓ | |
+| SteganoGAN [[16](#references)] | | ✓ | ✓ | ✓ | |
+| HILL, ALASKA v1 | | ✓ | ✓ | ✓ | |
 
 Notes:
 
