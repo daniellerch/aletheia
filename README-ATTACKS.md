@@ -511,8 +511,14 @@ requires the lattice to hold away from 0 (coefficients with
 |x| >= 0.75*T), with a threshold of 7: the photographs of some cameras have
 a structure aligned with the grid of the wavelet near 0. The same test away from 0 tells a lattice of plain QIM
 (which moves the coefficients to +-T, +-2T...) from the dithered variants,
-which are reported as "changes aligned with the grid". The grid is assumed
-to start at pixel (0, 0): a cropped stego is not detected. Level 1 of the
+which are reported as "changes aligned with the grid". A stego cropped
+after the embedding no longer has its 8x8 grid at pixel (0, 0), so the
+grid is searched: the same difference is measured, in a sample of 256
+blocks, at the 64 possible origins, against the grids shifted by half a
+block horizontally, vertically and in both directions (the smallest of the
+three), and the DCT is measured at the origin found when it gives a higher
+score than the origin (0, 0). The wavelet is measured only at the origin
+(0, 0). Level 1 of the
 wavelet and steps below 6 are not searched (structures of 2 and 4 pixels of
 demosaicking and resizing).
 
@@ -521,7 +527,9 @@ the 8x8 DCT, the one of its quantization. It is recognized by two lattices
 that the simulators do not make: the one of the DC coefficient and, in
 color, the ones of the chroma Cb and Cr (8x8 grid, or 16x16 for 4:2:0). The
 DC alone is not enough: above quality 95 its step is 1, which the rounding
-to pixels erases. These images are passed to the [JPEG
+to pixels erases. Both lattices are searched in
+the grid of the origin and in the one found, and the grid with the
+stronger traces is used. These images are passed to the [JPEG
 compatibility](#jpeg-compatibility) attack, which detects any change of the
 pixels after the decompression. When that attack finds no JPEG at all in
 the luminance (the QIM changes were too large) and there is a lattice in
@@ -545,29 +553,29 @@ covers not reported as stego. Default delta:
 
 | Set | Covers | QIM 0.10 | QIM 0.40 | DM 0.10 | DM 0.40 | DC-QIM 0.10 | DC-QIM 0.40 | STDM 0.10 | STDM 0.40 | QIM DWT 0.10 | QIM DWT 0.40 |
 |-----|--------|----------|----------|---------|---------|-------------|-------------|-----------|-----------|--------------|--------------|
-| BOSSbase | 100.0% | 98.7% | 99.8% | 72.0% | 91.4% | 51.7% | 85.1% | 22.5% | 78.8% | 99.8% | 100.0% |
-| BOWS2 | 99.2% | 97.2% | 100.0% | 65.2% | 87.0% | 38.9% | 80.4% | 6.6% | 73.9% | 99.8% | 100.0% |
-| ALASKA2 TIFF | 99.4% | 89.7% | 99.9% | 42.5% | 68.3% | 28.7% | 55.5% | 13.0% | 49.8% | 98.9% | 100.0% |
-| DIV2K | 99.6% | 95.1% | 99.8% | 44.6% | 78.3% | 28.2% | 62.5% | 10.4% | 54.8% | 96.7% | 100.0% |
-| ALASKA2 JPEG | 100.0% | 71.4% | 73.5% | 63.9% | 69.8% | 61.6% | 67.5% | 59.1% | 66.0% | 72.8% | 75.0% |
-| CLIC mobile | 99.6% | 94.9% | 99.6% | 48.8% | 85.6% | 27.5% | 72.6% | 7.6% | 63.3% | 90.1% | 99.0% |
-| CLIC professional | 99.4% | 94.1% | 98.9% | 48.7% | 74.5% | 33.6% | 62.6% | 12.2% | 54.7% | 93.0% | 99.3% |
+| BOSSbase | 100.0% | 98.7% | 99.8% | 72.3% | 91.8% | 51.8% | 85.3% | 22.5% | 79.7% | 99.8% | 100.0% |
+| BOWS2 | 98.8% | 97.2% | 100.0% | 65.5% | 87.4% | 39.0% | 80.7% | 6.9% | 74.3% | 99.8% | 100.0% |
+| ALASKA2 TIFF | 99.1% | 89.7% | 99.9% | 42.8% | 68.7% | 29.2% | 56.1% | 13.3% | 49.9% | 98.9% | 100.0% |
+| DIV2K | 99.4% | 95.1% | 99.8% | 44.7% | 78.7% | 28.4% | 63.5% | 10.4% | 55.4% | 96.7% | 100.0% |
+| ALASKA2 JPEG | 99.9% | 71.4% | 73.5% | 64.0% | 69.8% | 61.6% | 67.7% | 59.2% | 66.1% | 72.9% | 75.0% |
+| CLIC mobile | 99.6% | 94.9% | 99.6% | 49.2% | 85.9% | 27.6% | 73.0% | 7.7% | 64.1% | 90.1% | 99.0% |
+| CLIC professional | 99.3% | 94.1% | 98.9% | 49.0% | 74.9% | 33.6% | 62.8% | 12.2% | 55.3% | 93.0% | 99.3% |
 
 DM is dither modulation (`qim-dct-dither-sim`). Other values of delta,
 payload 0.40:
 
 | Set | QIM delta 8 | QIM delta 24 | DM delta 8 | DM delta 24 |
 |-----|-------------|--------------|------------|-------------|
-| BOSSbase | 99.9% | 99.7% | 71.5% | 95.7% |
-| BOWS2 | 100.0% | 100.0% | 63.2% | 91.9% |
-| ALASKA2 TIFF | 99.9% | 99.9% | 41.9% | 78.9% |
-| DIV2K | 99.8% | 99.6% | 44.4% | 89.0% |
-| ALASKA2 JPEG | 73.0% | 73.6% | 64.5% | 72.4% |
-| CLIC mobile | 99.5% | 98.9% | 50.6% | 91.0% |
-| CLIC professional | 99.2% | 99.1% | 47.4% | 88.1% |
+| BOSSbase | 99.9% | 99.7% | 72.1% | 95.9% |
+| BOWS2 | 100.0% | 100.0% | 63.6% | 91.9% |
+| ALASKA2 TIFF | 99.9% | 99.9% | 42.5% | 79.3% |
+| DIV2K | 99.8% | 99.6% | 44.8% | 89.0% |
+| ALASKA2 JPEG | 73.0% | 73.6% | 64.7% | 72.4% |
+| CLIC mobile | 99.5% | 98.9% | 51.2% | 91.3% |
+| CLIC professional | 99.2% | 99.1% | 47.9% | 88.5% |
 
 Of the images reported as stego by `qim-check` itself, those identified as
-a lattice of plain QIM: 41.1% with QIM 0.10, 99.2% with QIM 0.40, 99.9% and
+a lattice of plain QIM: 41.1% with QIM 0.10, 99.2% with QIM 0.40, 99.8% and
 100% with QIM in the wavelet, and 0.0-0.3% with the dithered variants (the
 right answer: they are reported as changes aligned with the grid).
 
@@ -579,9 +587,33 @@ CLIC mobile, photographs of phones that were JPEG, the luminance of the
 covers has no lattice in the DCT and the stegos are detected by `qim-check`
 or by the luminance that fits no JPEG (5.7% of the covers have the lattice
 of the JPEG in the wavelet and are recognized as JPEG without a verdict). The false positives of the other sets are covers
-with a structure aligned with the 8x8 grid (the maximum score of the covers
-of BOSSbase was 4.7, while BOWS2, ALASKA2 TIFF and DIV2K have a few covers
-up to 13-21).
+with a structure aligned with an 8x8 grid (the maximum score of the covers
+of BOSSbase was 4.7 and the 99th percentile of the other uncompressed sets
+4.4-6.9, while each of them has a few covers with scores of 16 to 49).
+
+**Cropped stegos.** The covers and the stegos with payload 0.40 and the
+default delta were also cropped after the embedding, removing from 0 to 7
+rows at the top and from 0 to 7 columns at the left (at random, never 0
+and 0), % reported as stego (covers: % not reported as stego):
+
+| Set | Covers | QIM 0.40 | DM 0.40 | DC-QIM 0.40 | STDM 0.40 | QIM DWT 0.40 |
+|-----|--------|----------|---------|-------------|-----------|--------------|
+| BOSSbase | 100.0% | 99.8% | 86.4% | 75.7% | 66.4% | 32.4% |
+| BOWS2 | 98.8% | 100.0% | 80.5% | 67.6% | 52.4% | 25.4% |
+| ALASKA2 TIFF | 99.2% | 99.9% | 61.6% | 46.3% | 39.1% | 22.7% |
+| DIV2K | 99.5% | 99.8% | 70.3% | 53.0% | 42.9% | 21.4% |
+| ALASKA2 JPEG | 99.9% | 73.8% | 69.2% | 66.4% | 64.4% | 62.2% |
+| CLIC mobile | 99.5% | 99.5% | 78.5% | 59.6% | 49.7% | 14.8% |
+| CLIC professional | 99.4% | 99.0% | 67.9% | 54.7% | 44.9% | 24.3% |
+
+Plain QIM is detected as without the crop, and the grid found is that of
+the embedding in all the stegos detected in the DCT. The dithered variants
+lose 5-15 points, and the grid found is the right one in only 48-63% of
+the stegos detected in the DCT: their changes are weaker, and the
+difference sometimes points to another grid (still a sign of hidden data,
+at the wrong origin). QIM in the wavelet is detected much less after a crop
+(15-32%, outside ALASKA2 JPEG), because the wavelet does not search the
+grid.
 
 JPEG files: 1000 images of ALASKA2 JPEG (the original files of the ALASKA2
 JPEG set), % reported as stego:
@@ -598,6 +630,47 @@ the dithered variants. These need a trained model: the dither makes the
 coefficients look like those of a cover, and the calibration by cropping
 and recompressing, which would give the reference histogram, is itself
 changed by the large QIM steps.
+
+**Stegos saved as JPEG.** Robust steganography is used so that the
+message survives a JPEG compression, so the stegos of the uncompressed sets
+(all of them except ALASKA2 JPEG, which is decoded JPEG already) were also
+saved as JPEG with qualities 95, 90 and 75 (Pillow, 4:2:0), and `qim-check`
+was run on the JPEG file, as for any JPEG. The covers were saved the same
+way. Default delta, % reported as stego (covers: % reported as cover):
+
+| Set | Quality | Covers | QIM 0.10 | QIM 0.40 | DM 0.40 | DC-QIM 0.40 | STDM 0.40 | QIM DWT 0.40 |
+|-----|---------|--------|----------|----------|---------|-------------|-----------|--------------|
+| BOSSbase | 95 | 99.4% | 99.5% | 100.0% | 0.3% | 0.1% | 0.4% | 22.6% |
+| BOSSbase | 90 | 98.1% | 20.9% | 99.9% | 1.8% | 1.3% | 1.9% | 27.3% |
+| BOSSbase | 75 | 100.0% | 0.0% | 0.1% | 0.0% | 0.0% | 0.0% | 0.0% |
+| BOWS2 | 95 | 99.9% | 99.9% | 100.0% | 0.0% | 0.0% | 0.1% | 11.8% |
+| BOWS2 | 90 | 98.5% | 19.0% | 100.0% | 1.5% | 1.6% | 1.5% | 18.3% |
+| BOWS2 | 75 | 100.0% | 0.0% | 0.3% | 0.0% | 0.0% | 0.0% | 0.1% |
+| ALASKA2 TIFF | 95 | 99.8% | 99.1% | 100.0% | 0.2% | 0.0% | 0.1% | 7.9% |
+| ALASKA2 TIFF | 90 | 99.7% | 20.7% | 100.0% | 0.2% | 0.2% | 0.2% | 7.9% |
+| ALASKA2 TIFF | 75 | 99.9% | 0.1% | 0.8% | 0.1% | 0.1% | 0.1% | 0.1% |
+| DIV2K | 95 | 99.8% | 95.5% | 100.0% | 0.1% | 0.1% | 0.2% | 9.8% |
+| DIV2K | 90 | 99.7% | 16.6% | 99.9% | 0.3% | 0.3% | 0.3% | 10.5% |
+| DIV2K | 75 | 100.0% | 0.0% | 0.3% | 0.0% | 0.0% | 0.0% | 0.0% |
+| CLIC mobile | 95 | 100.0% | 93.7% | 100.0% | 0.1% | 0.0% | 0.0% | 4.2% |
+| CLIC mobile | 90 | 99.8% | 14.9% | 99.6% | 0.2% | 0.2% | 0.2% | 3.6% |
+| CLIC mobile | 75 | 100.0% | 0.0% | 0.2% | 0.0% | 0.0% | 0.0% | 0.0% |
+| CLIC professional | 95 | 99.4% | 95.0% | 100.0% | 0.3% | 0.2% | 0.5% | 13.8% |
+| CLIC professional | 90 | 99.9% | 22.7% | 99.9% | 0.1% | 0.1% | 0.1% | 13.2% |
+| CLIC professional | 75 | 100.0% | 0.0% | 0.1% | 0.0% | 0.0% | 0.0% | 0.0% |
+
+Plain QIM in the DCT survives the compression with quality 95 and 90 as a
+comb in the quantized coefficients (at 90, only with payload 0.40). With
+quality 75 it is lost: the lattice has a spacing of delta/2 = 8 in DCT
+units and the quantization steps of these frequencies are 7 to 12, so the
+quantized values of a stego look like those of a cover. Searching the
+pattern that a lattice leaves when the ratio between both is not an
+integer (in any phase, or predicted from the quantization table and summed
+over all the frequencies) did not separate stegos from covers either. The
+dithered variants are not detected, as in the JPEG files above, and QIM in
+the wavelet only partly with quality 95 and 90. The false positives are at
+most 1.9% (BOSSbase, quality 90); the highest score of a cover was 22.7
+(99th percentile: 3.6 with quality 95, 4.9 with 90 and 3.0 with 75).
 
 
 ## Transparent pixels and alpha channel
@@ -712,7 +785,8 @@ the image sets, `experiments.py` runs the attacks, `analyze.py` prints the
 tables of this page, `lsb_messages.py` those of the messages in the LSBs,
 `ws_sequential.py` those of the sequential messages located by WS and
 `jpeg_compatibility.py` those of the JPEG compatibility attack (the other decoders need jpeglib),
-`qim.py` those of robust steganography (`python3 qim.py` measures and
+`qim.py` those of robust steganography (`python3 qim.py` measures, also the crops,
+`python3 qim.py recompressed` measures the stegos saved as JPEG and
 `python3 qim.py table` prints the tables; it needs Octave for the JPEG
 files) and `transparency.py` those of the transparent pixels and the alpha
 channel (the same way, with the images of `SYSTEM_IMAGES`). They need BOSSbase 1.01, the first part of the BOWS2

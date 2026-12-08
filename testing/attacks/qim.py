@@ -5,6 +5,7 @@ QIM simulators. The stegos are made in memory with fixed seeds.
 
     python3 qim.py            # runs the measurements (qim.csv, qim_jpeg.csv)
     python3 qim.py SET...     # measures again these sets of qim.csv
+    python3 qim.py recompressed   # stegos saved as JPEG (qim_recomp.csv)
     python3 qim.py table      # prints the tables of README-ATTACKS.md
 
 The covers of the LSB sets are written by prepare.py; the ones missing are
@@ -22,10 +23,22 @@ SPATIAL_CONDS = [("cover", None, 0, None)] + \
     [(f"{sim}-{int(p*100):03d}", sim, p, None) for sim in
      ["qim-dct", "qim-dct-dither", "dc-qim-dct", "stdm-dct", "qim-dwt"] for p in (0.10, 0.40)] + \
     [(f"{sim}-040-d{d}", sim, 0.40, d) for sim in ["qim-dct", "qim-dct-dither"] for d in (8, 24)]
+# The same, cropped by 0 to 7 pixels at the top and at the left (not both 0):
+# the 8x8 grid of the embedding is no longer the one of the image
+CROP_CONDS = [("crop-" + c, sim, p, d) for c, sim, p, d in SPATIAL_CONDS
+              if c in ("cover", "qim-dct-040", "qim-dct-dither-040", "dc-qim-dct-040", "stdm-dct-040", "qim-dwt-040")]
 JPEG_CONDS = [("cover", None, 0, None)] + \
     [(f"{sim}-{int(p*100):03d}", sim, p, None) for sim in
      ["qim-jpeg", "qim-jpeg-dither", "dc-qim-jpeg", "stdm-jpeg"] for p in (0.10, 0.40)] + \
     [("qim-jpeg-040-d8", "qim-jpeg", 0.40, 8)]
+
+# Robust scenario: the cover and the spatial stegos saved as JPEG with these
+# qualities, and qim-check on the JPEG file
+RECOMP_CONDS = [c for c in SPATIAL_CONDS if c[0] in
+                ("cover", "qim-dct-010", "qim-dct-040", "qim-dct-dither-040", "dc-qim-dct-040",
+                 "stdm-dct-040", "qim-dwt-040")]
+RECOMP_QUALITIES = (95, 90, 75)
+RECOMP_SETS = [ds for ds in LSB_SETS if ds != "alaskajpg"]
 
 def spatial_stego(sim, Y, payload, delta, rng):
     if sim == "qim-dct":
@@ -53,14 +66,21 @@ def spatial_one(args):
     X = I.astype(np.float64)
     Y = X if X.ndim == 2 else 0.299*X[:,:,0] + 0.587*X[:,:,1] + 0.114*X[:,:,2]
     rows = []
-    for k, (cond, sim, p, d) in enumerate(SPATIAL_CONDS):
-        J = I if sim is None else S._qim_write(X, Y, spatial_stego(sim, Y, p, d, np.random.default_rng(seed*100+k)))
+    for k, (cond, sim, p, d) in enumerate(SPATIAL_CONDS + CROP_CONDS):
+        rng = np.random.default_rng(seed*100+k)
+        J = I if sim is None else S._qim_write(X, Y, spatial_stego(sim, Y, p, d, rng))
+        crop = (0, 0)
+        if cond.startswith("crop-"):
+            while crop == (0, 0):
+                crop = tuple(int(v) for v in rng.integers(0, 8, 2))
+            J = J[crop[0]:, crop[1]:]
         r = attacks.qim_check(J)
         jv = r["jpeg"]["verdict"] if r["jpeg"] else ""
         rows.append([ds, os.path.basename(path), cond, f"{r['score']:.2f}", r["verdict"], r["domain"],
                      f"{r['delta']:g}", int(r["lattice"]), jv] +
                     [f"{r['scores'][d]:.2f}" for d in ("dct", "dwt2", "dwt3")] +
-                    [f"{r['dc']:.2f}", f"{r['chroma']:.2f}"])
+                    [f"{r['dc']:.2f}", f"{r['chroma']:.2f}", f"{crop[0]}-{crop[1]}",
+                     f"{r['offset'][0]}-{r['offset'][1]}"])
     return rows
 
 def jpeg_one(args):
@@ -74,6 +94,38 @@ def jpeg_one(args):
         r = attacks.qim_check_coefficients(Cs)
         rows.append([os.path.basename(path), q, cond, f"{r['score']:.2f}", r["verdict"], r["delta"] or ""])
     return rows
+
+def recomp_one(args):
+    import tempfile, shutil
+    ds, path, seed = args
+    I = np.array(Image.open(path))
+    X = I.astype(np.float64)
+    Y = X if X.ndim == 2 else 0.299*X[:,:,0] + 0.587*X[:,:,1] + 0.114*X[:,:,2]
+    tmp = tempfile.mkdtemp()
+    names = []
+    for k, (cond, sim, p, d) in enumerate(RECOMP_CONDS):
+        J = I if sim is None else S._qim_write(X, Y, spatial_stego(sim, Y, p, d, np.random.default_rng(seed*100+k)))
+        for q in RECOMP_QUALITIES:
+            f = f"{tmp}/{cond}_{q}.jpg"
+            Image.fromarray(J).save(f, quality=q)
+            names.append((cond, q, f))
+    Cs = octave_interface._jpeg_luma_many([f for _, _, f in names])
+    shutil.rmtree(tmp)
+    rows = []
+    for (cond, q, _), C in zip(names, Cs):
+        r = attacks.qim_check_coefficients(np.asarray(C, dtype=np.float64))
+        rows.append([ds, os.path.basename(path), cond, q, f"{r['score']:.2f}", r["verdict"], r["delta"] or ""])
+    return rows
+
+def run_recompressed(n=None):
+    seeds = {ds: 950000 + 10000*i for i, ds in enumerate(RECOMP_SETS)}
+    rows = []
+    with Pool(WORKERS) as pool:
+        for ds in RECOMP_SETS:
+            jobs = [(ds, f, seeds[ds]+i) for i, f in enumerate(covers(ds)[:n])]
+            rows += [r for res in pool.imap_unordered(recomp_one, jobs, chunksize=2) for r in res]
+            write_csv("qim_recomp.csv", ["set", "image", "cond", "quality", "score", "verdict", "delta"], rows)
+            print(ds, "done", flush=True)
 
 def covers(ds):
     """ The covers of an LSB set, made with the functions of prepare.py if
@@ -96,7 +148,7 @@ def covers(ds):
     return sorted(glob.glob(f"{d}/*.png"))
 
 COLUMNS = ["set", "image", "cond", "score", "verdict", "domain", "delta",
-           "lattice", "jpeg", "dct", "dwt2", "dwt3", "dc", "chroma"]
+           "lattice", "jpeg", "dct", "dwt2", "dwt3", "dc", "chroma", "crop", "offset"]
 
 def run(sets=None):
     import prepare
@@ -143,7 +195,7 @@ def table():
     rows = read_csv("qim.csv")
     names = {"boss": "BOSSbase", "bows2": "BOWS2", "alaskagray": "ALASKA2 TIFF", "div2klsb": "DIV2K",
              "alaskajpg": "ALASKA2 JPEG", "clicmobile": "CLIC mobile", "clicpro": "CLIC professional"}
-    conds = [c for c, *_ in SPATIAL_CONDS]
+    conds = [c for c, *_ in SPATIAL_CONDS + CROP_CONDS]
     print("Detection (% reported as stego by qim-check or, if it comes from a JPEG, by jpeg-compatibility;"
           " covers: % not reported as stego)\n")
     print("| Set | " + " | ".join(conds) + " |")
@@ -153,8 +205,13 @@ def table():
         cells = []
         for c in conds:
             rc = [x for x in r if x["cond"] == c]
-            cells.append(pct(rc, (lambda x: not detected(x)) if c == "cover" else detected))
+            cells.append(pct(rc, (lambda x: not detected(x)) if c.endswith("cover") else detected))
         print(f"| {names[ds]} | " + " | ".join(cells) + " |")
+    print("\nCrops: the 8x8 grid found is the one of the embedding (% of the stegos detected in the DCT)\n")
+    for c, *_ in CROP_CONDS[1:]:
+        rc = [x for x in rows if x["cond"] == c and verdict(x) == "stego" and x["domain"] == "dct"]
+        right = lambda x: tuple((8-int(v)) % 8 for v in x["crop"].split("-")) == tuple(int(v) for v in x["offset"].split("-"))
+        print(f"| {c} | {len(rc)} | {pct(rc, right)} |")
     print("\nIdentified as a lattice of plain QIM (% of the stegos detected)\n")
     for c in conds[1:]:
         rc = [x for x in rows if x["cond"] == c and verdict(x) == "stego" and not x["jpeg"]]
@@ -188,6 +245,35 @@ def table():
             print(f"Cover scores {key} {ds}: max {max(sc):.2f}, 99th percentile {np.percentile(sc, 99):.2f}")
     sc = [float(x["score"]) for x in jr if x["cond"] == "cover"]
     print(f"Cover scores jpeg: max {max(sc):.2f}, 99th percentile {np.percentile(sc, 99):.2f}")
+    if os.path.exists(os.path.join(E, "qim_recomp.csv")):
+        table_recompressed()
+
+def table_recompressed():
+    rr = read_csv("qim_recomp.csv")
+    names = {"boss": "BOSSbase", "bows2": "BOWS2", "alaskagray": "ALASKA2 TIFF", "div2klsb": "DIV2K",
+             "clicmobile": "CLIC mobile", "clicpro": "CLIC professional"}
+    conds = [c for c, *_ in RECOMP_CONDS]
+    stego = lambda x: x["verdict"] == "stego"
+    print("\nStegos saved as JPEG (% reported as stego; covers: % reported as cover)\n")
+    print("| Set | Quality | " + " | ".join(conds) + " |")
+    print("|" + "---|"*(len(conds)+2))
+    for ds in RECOMP_SETS:
+        for q in RECOMP_QUALITIES:
+            r = [x for x in rr if x["set"] == ds and x["quality"] == str(q)]
+            if not r:
+                continue
+            cells = [pct([x for x in r if x["cond"] == c], (lambda x: not stego(x)) if c == "cover" else stego)
+                     for c in conds]
+            print(f"| {names[ds]} | {q} | " + " | ".join(cells) + " |")
+    for q in RECOMP_QUALITIES:
+        sc = [float(x["score"]) for x in rr if x["cond"] == "cover" and x["quality"] == str(q)]
+        if sc:
+            print(f"Cover scores recompressed q{q}: max {max(sc):.2f}, 99th percentile {np.percentile(sc, 99):.2f}")
 
 if __name__ == "__main__":
-    table() if sys.argv[1:] == ["table"] else run(sys.argv[1:])
+    if sys.argv[1:2] == ["recompressed"]:
+        run_recompressed(int(sys.argv[2]) if len(sys.argv) > 2 else None)
+    elif sys.argv[1:] == ["table-recompressed"]:
+        table_recompressed()
+    else:
+        table() if sys.argv[1:] == ["table"] else run(sys.argv[1:])

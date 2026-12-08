@@ -25,6 +25,7 @@ python3 lsb_messages.py | tee -a "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval
 python3 ws_sequential.py | tee -a "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval}/results.txt"
 python3 jpeg_compatibility.py | tee -a "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval}/results.txt"
 python3 qim.py
+python3 qim.py recompressed
 python3 qim.py table | tee -a "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval}/results.txt"
 python3 transparency.py
 python3 transparency.py table | tee -a "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval}/results.txt"

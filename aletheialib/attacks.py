@@ -2244,7 +2244,13 @@ def jpeg_compatibility(I):
 # modulo T = delta/2 concentrate: the mean of exp(2*pi*i*x/T) has a modulus
 # R close to 1. The lattice only exists in the grid where the image was
 # embedded, so the same R measured in a grid shifted by half a block is the
-# reference of the image without the lattice. The score is the largest
+# reference of the image without the lattice. A crop of the stego moves that
+# grid: the offset of the 8x8 grid (0 to 7 pixels in each direction) is the
+# one with the largest difference, in a sample of the blocks, and the DCT
+# uses it when its lattice is stronger than the one of the grid of the
+# image. The traces of a JPEG (DC and chroma) are looked for in both grids,
+# and the JPEG compatibility attack uses the one where they are strongest.
+# The wavelet keeps the grid of the image. The score is the largest
 # difference, over coefficient positions and periods T, times the square
 # root of the number of coefficients (the noise of R is about 1/sqrt(N)).
 # The dithered variants (dither modulation, DC-QIM, STDM) leave no lattice,
@@ -2292,6 +2298,8 @@ QIM_LATTICE_FAR = 0.75                      # "away from 0": |x| >= this times T
 QIM_LATTICE_MIN = 50                        # coefficients needed away from 0
 QIM_JPEG_PERIODS = range(2, 9)              # T = delta/2 in quantization steps
 QIM_JPEG_THRESHOLD = 6.0                    # z of the comb of the histogram
+QIM_GRID_SAMPLE = 256                       # blocks used to find the grid of a crop
+QIM_GRID_PERIODS = np.arange(3.0, 32.01, 1.0)
 
 def _qim_luminance(I):
     """ Luminance as float (ITU-R BT.601); the simulators change it and add
@@ -2338,12 +2346,34 @@ def _qim_far_z(a, s, T):
             out[i] = (R[0] - R[1])*np.sqrt(min(n))
     return out
 
-def _qim_domains(Y):
+def _qim_grid_offset(Y):
+    """ Offset (dy, dx) of the 8x8 grid with the strongest lattice in the
+        DCT, from a sample of the blocks: the lattice of that grid minus the
+        one of each grid shifted by half a block (4 pixels down, right or
+        both), the smallest of the three. A crop of the stego moves the grid
+        of the embedding; without a crop it is (0, 0) """
+    if min(Y.shape) < 32:
+        return (0, 0)
+    R = {}
+    for dy in range(8):
+        for dx in range(8):
+            X = stegosim.block_dct(Y[dy:, dx:]).reshape(-1, 64)[:, 1:]
+            X = X[np.linspace(0, X.shape[0]-1, min(QIM_GRID_SAMPLE, X.shape[0])).astype(int)]
+            R[(dy, dx)] = _qim_lattice(X, QIM_GRID_PERIODS)
+    half = ((4, 0), (0, 4), (4, 4))
+    d = {o: float(np.min([R[o] - R[((o[0]+y) % 8, (o[1]+x) % 8)] for y, x in half], axis=0).max())
+         for o in R}
+    return max(d, key=d.get)
+
+def _qim_domains(Y, offset=(0, 0)):
     """ For each domain: name, names of its positions and the coefficients
-        (N, positions) in the grid of the embedding and in the shifted one """
+        (N, positions) in the grid of the embedding and in the shifted one.
+        The DCT uses the 8x8 grid at offset; the wavelet, the grid of the
+        image """
     out = []
-    a, s = stegosim.block_dct(Y).reshape(-1, 64)[:, 1:], \
-           stegosim.block_dct(Y[4:, 4:]).reshape(-1, 64)[:, 1:]
+    D = Y[offset[0]:, offset[1]:]
+    a, s = stegosim.block_dct(D).reshape(-1, 64)[:, 1:], \
+           stegosim.block_dct(D[4:, 4:]).reshape(-1, 64)[:, 1:]
     names = [f"DCT ({u},{v})" for u in range(8) for v in range(8)][1:]
     out.append(("dct", names, a, s))
     # Levels 2 and 3 only: level 1, shifted by one pixel, changes the phase of
@@ -2397,21 +2427,34 @@ def qim_check(I):
         'threshold' of the domain that exceeds its threshold the most,
         its 'domain', 'position' and 'delta' (2T), 'lattice' (True if it is
         a lattice of plain QIM, with the positions that share it in
-        'positions'), 'dc' and 'chroma' (z of the lattice of the DC
-        coefficient and of the chroma) and 'jpeg' (result of
-        jpeg_compatibility() for an image that comes from a JPEG) """
+        'positions'), 'offset' (dy, dx of the 8x8 grid: the grid of the
+        image or, if its lattice is stronger, the one found by
+        _qim_grid_offset(), as in a crop), 'dc' and 'chroma' (z of the lattice of the DC coefficient and
+        of the chroma) and 'jpeg' (result of jpeg_compatibility() for an
+        image that comes from a JPEG) """
     Y = _qim_luminance(I)
-    best, scores = None, {}
-    for domain, names, a, s in _qim_domains(Y):
+
+    def dct(offset):
+        names, a, s = _qim_domains(Y, offset)[0][1:]
         a, s = _qim_sample(a), _qim_sample(s)
-        n = min(a.shape[0], s.shape[0])
+        dR = _qim_lattice(a) - _qim_lattice(s)
+        p, t = np.unravel_index(np.argmax(dR), dR.shape)
+        T = QIM_PERIODS[t]
+        return float(dR[p, t]*np.sqrt(min(a.shape[0], s.shape[0]))), T, p, _qim_far_z(a, s, T), names
+
+    # the grid of the image, or the one found if its lattice is stronger
+    offset, D = (0, 0), dct((0, 0))
+    found = _qim_grid_offset(Y)
+    if found != (0, 0):
+        Df = dct(found)
+        if Df[0] > D[0]:
+            offset, D = found, Df
+    best, scores = None, {}
+    for domain, names, a, s in [("dct", D[4], None, None)] + _qim_domains(Y)[1:]:
         if domain == "dct":
-            Ra, Rs = _qim_lattice(a), _qim_lattice(s)
-            dR = Ra - Rs
-            p, t = np.unravel_index(np.argmax(dR), dR.shape)
-            score, T = float(dR[p, t]*np.sqrt(n)), QIM_PERIODS[t]
-            z = _qim_far_z(a, s, T)
+            score, T, p, z, names = D
         else:
+            a, s = _qim_sample(a), _qim_sample(s)
             # the lattice away from 0, at its best period, in each subband and
             # in HL and LH together (a message spread over both)
             def far(T):
@@ -2431,12 +2474,17 @@ def qim_check(I):
                     "lattice": bool(peak[p]),
                     "positions": [names[i] for i in np.flatnonzero(peak)]}
     best["scores"] = scores
-    best["dc"] = _qim_dc_z(Y)
-    best["chroma"] = _qim_chroma_z(I)
+    best["offset"] = offset
+    # traces of a JPEG (DC and chroma) in the grid of the image and in the
+    # one used by the DCT: the strongest one is the grid of the JPEG
+    grids = [(0, 0)] if offset == (0, 0) else [(0, 0), offset]
+    traces = [(_qim_dc_z(Y[o[0]:, o[1]:]), _qim_chroma_z(I[o[0]:, o[1]:]), o) for o in grids]
+    dc, chroma, grid = max(traces, key=lambda t: max(t[0]/QIM_JPEG_DC, t[1]/QIM_JPEG_CHROMA))
+    best["dc"], best["chroma"] = dc, chroma
     best["verdict"] = "stego" if best["score"] > best["threshold"] else "cover"
     best["jpeg"] = None
     if best["verdict"] == "stego" and (best["dc"] > QIM_JPEG_DC or best["chroma"] > QIM_JPEG_CHROMA):
-        best["verdict"], best["jpeg"] = "jpeg", jpeg_compatibility(I)
+        best["verdict"], best["jpeg"] = "jpeg", jpeg_compatibility(I[grid[0]:, grid[1]:])
         # traces of a JPEG, but a luminance that fits no JPEG and a lattice in
         # its 8x8 DCT: it was changed after the decompression
         if best["jpeg"]["verdict"] == "no-jpeg" and \
