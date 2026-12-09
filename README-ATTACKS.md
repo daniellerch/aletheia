@@ -639,32 +639,40 @@ message survives a JPEG compression, so the stegos of the uncompressed sets
 (all of them except ALASKA2 JPEG, which is decoded JPEG already) were also
 saved as JPEG with qualities 95, 90 and 75 (Pillow, 4:2:0), and `qim-check`
 was run on the JPEG file, as for any JPEG. The covers were saved the same
-way. Default delta, % reported as stego (covers: % reported as cover):
+way. Default delta, % reported as stego (covers: % reported as cover) and,
+in parentheses, % of the stegos whose message survives the compression
+(less than 10% of its bits read wrong):
 
 | Set | Quality | Covers | QIM 0.10 | QIM 0.40 | DM 0.40 | DC-QIM 0.40 | STDM 0.40 | QIM DWT 0.40 |
 |-----|---------|--------|----------|----------|---------|-------------|-----------|--------------|
-| BOSSbase | 95 | 99.4% | 99.5% | 100.0% | 0.3% | 0.1% | 0.4% | 22.6% |
-| BOSSbase | 90 | 98.1% | 20.9% | 99.9% | 1.8% | 1.3% | 1.9% | 27.3% |
-| BOSSbase | 75 | 100.0% | 0.0% | 0.1% | 0.0% | 0.0% | 0.0% | 0.0% |
-| BOWS2 | 95 | 99.9% | 99.9% | 100.0% | 0.0% | 0.0% | 0.1% | 11.8% |
-| BOWS2 | 90 | 98.5% | 19.0% | 100.0% | 1.5% | 1.6% | 1.5% | 18.3% |
-| BOWS2 | 75 | 100.0% | 0.0% | 0.3% | 0.0% | 0.0% | 0.0% | 0.1% |
-| ALASKA2 TIFF | 95 | 99.8% | 99.1% | 100.0% | 0.2% | 0.0% | 0.1% | 7.9% |
-| ALASKA2 TIFF | 90 | 99.7% | 20.7% | 100.0% | 0.2% | 0.2% | 0.2% | 7.9% |
-| ALASKA2 TIFF | 75 | 99.9% | 0.1% | 0.8% | 0.1% | 0.1% | 0.1% | 0.1% |
-| DIV2K | 95 | 99.8% | 95.5% | 100.0% | 0.1% | 0.1% | 0.2% | 9.8% |
-| DIV2K | 90 | 99.7% | 16.6% | 99.9% | 0.3% | 0.3% | 0.3% | 10.5% |
-| DIV2K | 75 | 100.0% | 0.0% | 0.3% | 0.0% | 0.0% | 0.0% | 0.0% |
-| CLIC mobile | 95 | 100.0% | 93.7% | 100.0% | 0.1% | 0.0% | 0.0% | 4.2% |
-| CLIC mobile | 90 | 99.8% | 14.9% | 99.6% | 0.2% | 0.2% | 0.2% | 3.6% |
-| CLIC mobile | 75 | 100.0% | 0.0% | 0.2% | 0.0% | 0.0% | 0.0% | 0.0% |
-| CLIC professional | 95 | 99.4% | 95.0% | 100.0% | 0.3% | 0.2% | 0.5% | 13.8% |
-| CLIC professional | 90 | 99.9% | 22.7% | 99.9% | 0.1% | 0.1% | 0.1% | 13.2% |
-| CLIC professional | 75 | 100.0% | 0.0% | 0.1% | 0.0% | 0.0% | 0.0% | 0.0% |
+| BOSSbase | 95 | 99.4% | 99.5% (100%) | 100.0% (100%) | 0.3% (100%) | 0.1% (100%) | 0.4% (100%) | 22.6% (99%) |
+| BOSSbase | 90 | 98.1% | 20.9% (100%) | 99.9% (100%) | 1.8% (100%) | 1.3% (100%) | 1.9% (100%) | 27.3% (99%) |
+| BOSSbase | 75 | 100.0% | 0.0% (0%) | 0.1% (0%) | 0.0% (0%) | 0.0% (0%) | 0.0% (99%) | 0.0% (0%) |
+| BOWS2 | 95 | 99.9% | 99.9% (100%) | 100.0% (100%) | 0.0% (100%) | 0.0% (100%) | 0.1% (100%) | 11.8% (99%) |
+| BOWS2 | 90 | 98.5% | 19.0% (100%) | 100.0% (100%) | 1.5% (100%) | 1.6% (100%) | 1.5% (100%) | 18.3% (98%) |
+| BOWS2 | 75 | 100.0% | 0.0% (0%) | 0.3% (0%) | 0.0% (0%) | 0.0% (0%) | 0.0% (99%) | 0.1% (0%) |
+| ALASKA2 TIFF | 95 | 99.8% | 99.1% (100%) | 100.0% (100%) | 0.2% (100%) | 0.0% (100%) | 0.1% (100%) | 7.9% (100%) |
+| ALASKA2 TIFF | 90 | 99.7% | 20.7% (100%) | 100.0% (100%) | 0.2% (100%) | 0.2% (100%) | 0.2% (100%) | 7.9% (100%) |
+| ALASKA2 TIFF | 75 | 99.9% | 0.1% (0%) | 0.8% (0%) | 0.1% (0%) | 0.1% (0%) | 0.1% (100%) | 0.1% (0%) |
+| DIV2K | 95 | 99.8% | 95.5% (99%) | 100.0% (99%) | 0.1% (100%) | 0.1% (99%) | 0.2% (100%) | 9.8% (99%) |
+| DIV2K | 90 | 99.7% | 16.6% (99%) | 99.9% (99%) | 0.3% (100%) | 0.3% (99%) | 0.3% (100%) | 10.5% (98%) |
+| DIV2K | 75 | 100.0% | 0.0% (2%) | 0.3% (2%) | 0.0% (0%) | 0.0% (0%) | 0.0% (99%) | 0.0% (0%) |
+| CLIC mobile | 95 | 100.0% | 93.7% (99%) | 100.0% (99%) | 0.1% (100%) | 0.0% (99%) | 0.0% (100%) | 4.2% (99%) |
+| CLIC mobile | 90 | 99.8% | 14.9% (99%) | 99.6% (99%) | 0.2% (100%) | 0.2% (98%) | 0.2% (100%) | 3.6% (98%) |
+| CLIC mobile | 75 | 100.0% | 0.0% (1%) | 0.2% (1%) | 0.0% (0%) | 0.0% (0%) | 0.0% (98%) | 0.0% (0%) |
+| CLIC professional | 95 | 99.4% | 95.0% (99%) | 100.0% (99%) | 0.3% (100%) | 0.2% (99%) | 0.5% (100%) | 13.8% (99%) |
+| CLIC professional | 90 | 99.9% | 22.7% (99%) | 99.9% (99%) | 0.1% (100%) | 0.1% (98%) | 0.1% (100%) | 13.2% (98%) |
+| CLIC professional | 75 | 100.0% | 0.0% (3%) | 0.1% (2%) | 0.0% (0%) | 0.0% (0%) | 0.0% (98%) | 0.0% (0%) |
+
+With quality 95 and 90 the message of all the variants survives, so the
+stegos that are not detected are real misses. With quality 75 and the
+default delta only the message of STDM (delta 40) survives (98-100% of the
+stegos, not detected); that of the other variants does not (0-3%), so
+there is nothing left to detect: they would need a larger delta.
 
 Plain QIM in the DCT survives the compression with quality 95 and 90 as a
 comb in the quantized coefficients (at 90, only with payload 0.40). With
-quality 75 it is lost: the lattice has a spacing of delta/2 = 8 in DCT
+quality 75 the lattice is lost: it has a spacing of delta/2 = 8 in DCT
 units and the quantization steps of these frequencies are 7 to 12, so the
 quantized values of a stego look like those of a cover. Searching the
 pattern that a lattice leaves when the ratio between both is not an
@@ -789,7 +797,8 @@ tables of this page, `lsb_messages.py` those of the messages in the LSBs,
 `ws_sequential.py` those of the sequential messages located by WS and
 `jpeg_compatibility.py` those of the JPEG compatibility attack (the other decoders need jpeglib),
 `qim.py` those of robust steganography (`python3 qim.py` measures, also the crops,
-`python3 qim.py recompressed` measures the stegos saved as JPEG and
+`python3 qim.py recompressed` measures the stegos saved as JPEG,
+`python3 qim.py survival` whether their message survives, and
 `python3 qim.py table` prints the tables; it needs Octave for the JPEG
 files) and `transparency.py` those of the transparent pixels and the alpha
 channel (the same way, with the images of `SYSTEM_IMAGES`). They need BOSSbase 1.01, the first part of the BOWS2

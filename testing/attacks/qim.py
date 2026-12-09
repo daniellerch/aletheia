@@ -6,6 +6,7 @@ QIM simulators. The stegos are made in memory with fixed seeds.
     python3 qim.py            # runs the measurements (qim.csv, qim_jpeg.csv)
     python3 qim.py SET...     # measures again these sets of qim.csv
     python3 qim.py recompressed   # stegos saved as JPEG (qim_recomp.csv)
+    python3 qim.py survival   # BER of their message (qim_survival.csv)
     python3 qim.py table      # prints the tables of README-ATTACKS.md
 
 The covers of the LSB sets are written by prepare.py; the ones missing are
@@ -40,17 +41,40 @@ RECOMP_CONDS = [c for c in SPATIAL_CONDS if c[0] in
                  "stdm-dct-040", "qim-dwt-040")]
 RECOMP_QUALITIES = (95, 90, 75)
 RECOMP_SETS = [ds for ds in LSB_SETS if ds != "alaskajpg"]
+# The message survives the compression if less than this fraction of its bits
+# is read wrong (qim.py survival)
+SURVIVAL_BER = 0.10
+
+def spatial_delta(sim, delta):
+    return delta or (S.STDM_DELTA if sim == "stdm-dct" else S.QIM_DELTA)
+
+def spatial_embed(sim, Y, payload, delta, rng):
+    """ Stego luminance and key (positions, bits, dither...) """
+    delta = spatial_delta(sim, delta)
+    if sim == "qim-dct":
+        return S.qim_dct_embed(Y, payload, delta, False, 1.0, rng)
+    if sim == "qim-dct-dither":
+        return S.qim_dct_embed(Y, payload, delta, True, 1.0, rng)
+    if sim == "dc-qim-dct":
+        return S.qim_dct_embed(Y, payload, delta, True, S.DC_QIM_ALPHA, rng)
+    if sim == "stdm-dct":
+        return S.stdm_dct_embed(Y, payload, delta, rng)
+    return S.qim_dwt_embed(Y, payload, delta, rng)
 
 def spatial_stego(sim, Y, payload, delta, rng):
-    if sim == "qim-dct":
-        return S.qim_dct_embed(Y, payload, delta or S.QIM_DELTA, False, 1.0, rng)[0]
-    if sim == "qim-dct-dither":
-        return S.qim_dct_embed(Y, payload, delta or S.QIM_DELTA, True, 1.0, rng)[0]
-    if sim == "dc-qim-dct":
-        return S.qim_dct_embed(Y, payload, delta or S.QIM_DELTA, True, S.DC_QIM_ALPHA, rng)[0]
-    if sim == "stdm-dct":
-        return S.stdm_dct_embed(Y, payload, delta or S.STDM_DELTA, rng)[0]
-    return S.qim_dwt_embed(Y, payload, delta or S.QIM_DELTA, rng)[0]
+    return spatial_embed(sim, Y, payload, delta, rng)[0]
+
+def spatial_ber(sim, Y, key, delta):
+    """ Fraction of the bits of the message read wrong from the luminance Y """
+    delta = spatial_delta(sim, delta)
+    if sim == "qim-dwt":
+        x = np.concatenate([d.reshape(-1) for d in S.dwt_detail(Y)[0]])[key["pos"]]
+    elif sim == "stdm-dct":
+        V = S.qim_dct_coefficients(Y).reshape(-1, len(S.QIM_DCT_BAND))
+        x = np.sum(V[key["pos"]]*key["U"], axis=1)
+    else:
+        x = S.qim_dct_coefficients(Y)[key["pos"]]
+    return float(np.mean(S.qim_decode(x, delta, key.get("dither", 0.0)) != key["bits"]))
 
 def jpeg_stego(sim, C, payload, delta, rng):
     if sim == "qim-jpeg":
@@ -117,6 +141,38 @@ def recomp_one(args):
         r = attacks.qim_check_coefficients(np.asarray(C, dtype=np.float64))
         rows.append([ds, os.path.basename(path), cond, q, f"{r['score']:.2f}", r["verdict"], r["delta"] or ""])
     return rows
+
+def survival_one(args):
+    """ BER of the message of each stego of recomp_one() (same seeds) after
+        saving it as JPEG; the cover has no message """
+    import io
+    ds, path, seed = args
+    I = np.array(Image.open(path))
+    X = I.astype(np.float64)
+    Y = X if X.ndim == 2 else 0.299*X[:,:,0] + 0.587*X[:,:,1] + 0.114*X[:,:,2]
+    rows = []
+    for k, (cond, sim, p, d) in enumerate(RECOMP_CONDS):
+        if sim is None:
+            continue
+        Ys, key = spatial_embed(sim, Y, p, d, np.random.default_rng(seed*100+k))
+        J = S._qim_write(X, Y, Ys)
+        for q in RECOMP_QUALITIES:
+            b = io.BytesIO()
+            Image.fromarray(J).save(b, format="JPEG", quality=q)
+            Z = np.asarray(Image.open(b)).astype(np.float64)
+            Z = Z if Z.ndim == 2 else 0.299*Z[:,:,0] + 0.587*Z[:,:,1] + 0.114*Z[:,:,2]
+            rows.append([ds, os.path.basename(path), cond, q, f"{spatial_ber(sim, Z, key, d):.4f}"])
+    return rows
+
+def run_survival(n=None):
+    seeds = {ds: 950000 + 10000*i for i, ds in enumerate(RECOMP_SETS)}
+    rows = []
+    with Pool(WORKERS) as pool:
+        for ds in RECOMP_SETS:
+            jobs = [(ds, f, seeds[ds]+i) for i, f in enumerate(covers(ds)[:n])]
+            rows += [r for res in pool.imap_unordered(survival_one, jobs, chunksize=4) for r in res]
+            write_csv("qim_survival.csv", ["set", "image", "cond", "quality", "ber"], rows)
+            print(ds, "done", flush=True)
 
 def run_recompressed(n=None):
     seeds = {ds: 950000 + 10000*i for i, ds in enumerate(RECOMP_SETS)}
@@ -256,11 +312,16 @@ def table():
 
 def table_recompressed():
     rr = read_csv("qim_recomp.csv")
+    survival = {}
+    if os.path.exists(os.path.join(E, "qim_survival.csv")):
+        for x in read_csv("qim_survival.csv"):
+            survival.setdefault((x["set"], x["quality"], x["cond"]), []).append(float(x["ber"]) < SURVIVAL_BER)
     names = {"boss": "BOSSbase", "bows2": "BOWS2", "alaskagray": "ALASKA2 TIFF", "div2klsb": "DIV2K",
              "clicmobile": "CLIC mobile", "clicpro": "CLIC professional"}
     conds = [c for c, *_ in RECOMP_CONDS]
     stego = lambda x: x["verdict"] == "stego"
-    print("\nStegos saved as JPEG (% reported as stego; covers: % reported as cover)\n")
+    print("\nStegos saved as JPEG (% reported as stego; covers: % reported as cover; in"
+          f" parentheses, % of the stegos whose message survives: BER below {SURVIVAL_BER:.0%})\n")
     print("| Set | Quality | " + " | ".join(conds) + " |")
     print("|" + "---|"*(len(conds)+2))
     for ds in RECOMP_SETS:
@@ -270,6 +331,10 @@ def table_recompressed():
                 continue
             cells = [pct([x for x in r if x["cond"] == c], (lambda x: not stego(x)) if c == "cover" else stego)
                      for c in conds]
+            for i, c in enumerate(conds):
+                v = survival.get((ds, str(q), c))
+                if v:
+                    cells[i] += f" ({100*sum(v)/len(v):.0f}%)"
             print(f"| {names[ds]} | {q} | " + " | ".join(cells) + " |")
     for q in RECOMP_QUALITIES:
         sc = [float(x["score"]) for x in rr if x["cond"] == "cover" and x["quality"] == str(q)]
@@ -277,7 +342,9 @@ def table_recompressed():
             print(f"Cover scores recompressed q{q}: max {max(sc):.2f}, 99th percentile {np.percentile(sc, 99):.2f}")
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["recompressed"]:
+    if sys.argv[1:2] == ["survival"]:
+        run_survival(int(sys.argv[2]) if len(sys.argv) > 2 else None)
+    elif sys.argv[1:2] == ["recompressed"]:
         run_recompressed(int(sys.argv[2]) if len(sys.argv) > 2 else None)
     elif sys.argv[1:] == ["table-recompressed"]:
         table_recompressed()
