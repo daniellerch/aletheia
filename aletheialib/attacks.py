@@ -2248,9 +2248,10 @@ def jpeg_compatibility(I):
 # grid: the offset of the 8x8 grid (0 to 7 pixels in each direction) is the
 # one with the largest difference, in a sample of the blocks, and the DCT
 # uses it when its lattice is stronger than the one of the grid of the
-# image. The traces of a JPEG (DC and chroma) are looked for in both grids,
-# and the JPEG compatibility attack uses the one where they are strongest.
-# The wavelet keeps the grid of the image. The score is the largest
+# image. The wavelet does the same with its grid (4 pixels at level 2, 8 at
+# level 3). The traces of a JPEG (DC and chroma) are looked for in the grid
+# of the image and in the one of the DCT, and the JPEG compatibility attack
+# uses the one where they are strongest. The score is the largest
 # difference, over coefficient positions and periods T, times the square
 # root of the number of coefficients (the noise of R is about 1/sqrt(N)).
 # The dithered variants (dither modulation, DC-QIM, STDM) leave no lattice,
@@ -2300,6 +2301,7 @@ QIM_JPEG_PERIODS = range(2, 9)              # T = delta/2 in quantization steps
 QIM_JPEG_THRESHOLD = 6.0                    # z of the comb of the histogram
 QIM_GRID_SAMPLE = 256                       # blocks used to find the grid of a crop
 QIM_GRID_PERIODS = np.arange(3.0, 32.01, 1.0)
+QIM_GRID_WAVELET_SAMPLE = 4096              # coefficients used to find the grid of the wavelet
 
 def _qim_luminance(I):
     """ Luminance as float (ITU-R BT.601); the simulators change it and add
@@ -2346,49 +2348,62 @@ def _qim_far_z(a, s, T):
             out[i] = (R[0] - R[1])*np.sqrt(min(n))
     return out
 
-def _qim_grid_offset(Y):
-    """ Offset (dy, dx) of the 8x8 grid with the strongest lattice in the
-        DCT, from a sample of the blocks: the lattice of that grid minus the
-        one of each grid shifted by half a block (4 pixels down, right or
-        both), the smallest of the three. A crop of the stego moves the grid
-        of the embedding; without a crop it is (0, 0) """
-    if min(Y.shape) < 32:
+def _qim_wavelet_bands(Z, level):
+    """ HL, LH and HH of the Haar wavelet of Z at level, (N, 3) """
+    h, w = Z.shape[0] >> level << level, Z.shape[1] >> level << level
+    LL = Z[:h, :w]
+    for _ in range(level):
+        LL, HL, LH, HH = stegosim.haar2(LL)
+    return np.stack([HL.reshape(-1), LH.reshape(-1), HH.reshape(-1)], axis=1)
+
+def _qim_grid_offset(Y, level=None):
+    """ Offset (dy, dx) of the grid with the strongest lattice, from a
+        sample of the coefficients: the lattice of that grid minus the one
+        of each grid shifted by half a block (down, right or both), the
+        smallest of the three. The grid is the 8x8 one of the DCT or, with
+        level, the one of the Haar wavelet at that level (2**level pixels).
+        A crop of the stego moves the grid of the embedding; without a crop
+        it is (0, 0) """
+    if level is None:
+        period, sample = 8, QIM_GRID_SAMPLE
+        coefficients = lambda Z: stegosim.block_dct(Z).reshape(-1, 64)[:, 1:]
+    else:
+        period, sample = 2**level, QIM_GRID_WAVELET_SAMPLE
+        coefficients = lambda Z: _qim_wavelet_bands(Z, level)
+    if min(Y.shape) < 4*period:
         return (0, 0)
     R = {}
-    for dy in range(8):
-        for dx in range(8):
-            X = stegosim.block_dct(Y[dy:, dx:]).reshape(-1, 64)[:, 1:]
-            X = X[np.linspace(0, X.shape[0]-1, min(QIM_GRID_SAMPLE, X.shape[0])).astype(int)]
+    for dy in range(period):
+        for dx in range(period):
+            X = coefficients(Y[dy:, dx:])
+            X = X[np.linspace(0, X.shape[0]-1, min(sample, X.shape[0])).astype(int)]
             R[(dy, dx)] = _qim_lattice(X, QIM_GRID_PERIODS)
-    half = ((4, 0), (0, 4), (4, 4))
-    d = {o: float(np.min([R[o] - R[((o[0]+y) % 8, (o[1]+x) % 8)] for y, x in half], axis=0).max())
+    h = period//2
+    half = ((h, 0), (0, h), (h, h))
+    d = {o: float(np.min([R[o] - R[((o[0]+y) % period, (o[1]+x) % period)] for y, x in half], axis=0).max())
          for o in R}
     return max(d, key=d.get)
 
+def _qim_wavelet_domain(Y, level, offset=(0, 0)):
+    """ Name, names of the positions and the coefficients (N, 3) of the Haar
+        wavelet at level in the grid at offset and in the one shifted by
+        half its period """
+    D = Y[offset[0]:, offset[1]:]
+    shift = 2**(level-1)
+    return (f"dwt{level}", [f"Haar level {level} {b}" for b in ("HL", "LH", "HH")],
+            _qim_wavelet_bands(D, level), _qim_wavelet_bands(D[shift:, shift:], level))
+
 def _qim_domains(Y, offset=(0, 0)):
     """ For each domain: name, names of its positions and the coefficients
-        (N, positions) in the grid of the embedding and in the shifted one.
-        The DCT uses the 8x8 grid at offset; the wavelet, the grid of the
-        image """
-    out = []
+        (N, positions) in the grid of the embedding and in the shifted one,
+        all of them at offset """
     D = Y[offset[0]:, offset[1]:]
     a, s = stegosim.block_dct(D).reshape(-1, 64)[:, 1:], \
            stegosim.block_dct(D[4:, 4:]).reshape(-1, 64)[:, 1:]
     names = [f"DCT ({u},{v})" for u in range(8) for v in range(8)][1:]
-    out.append(("dct", names, a, s))
     # Levels 2 and 3 only: level 1, shifted by one pixel, changes the phase of
     # the 2x2 color filter of the camera, which gives false positives
-    for level in (2, 3):
-        def subbands(Z):
-            h, w = Z.shape[0]//2**level*2**level, Z.shape[1]//2**level*2**level
-            LL = Z[:h, :w]
-            for _ in range(level):
-                LL, HL, LH, HH = stegosim.haar2(LL)
-            return np.stack([HL.reshape(-1), LH.reshape(-1), HH.reshape(-1)], axis=1)
-        shift = 2**(level-1)
-        out.append((f"dwt{level}", [f"Haar level {level} {b}" for b in ("HL", "LH", "HH")],
-                    subbands(Y), subbands(Y[shift:, shift:])))
-    return out
+    return [("dct", names, a, s)] + [_qim_wavelet_domain(Y, level, offset) for level in (2, 3)]
 
 def _qim_dc_z(Y):
     """ z of the lattice of the DC coefficient of the 8x8 blocks (aligned
@@ -2427,8 +2442,8 @@ def qim_check(I):
         'threshold' of the domain that exceeds its threshold the most,
         its 'domain', 'position' and 'delta' (2T), 'lattice' (True if it is
         a lattice of plain QIM, with the positions that share it in
-        'positions'), 'offset' (dy, dx of the 8x8 grid: the grid of the
-        image or, if its lattice is stronger, the one found by
+        'positions'), 'offset' (dy, dx of the grid of that domain: the
+        grid of the image or, if its lattice is stronger, the one found by
         _qim_grid_offset(), as in a crop), 'dc' and 'chroma' (z of the lattice of the DC coefficient and
         of the chroma) and 'jpeg' (result of jpeg_compatibility() for an
         image that comes from a JPEG) """
@@ -2442,29 +2457,34 @@ def qim_check(I):
         T = QIM_PERIODS[t]
         return float(dR[p, t]*np.sqrt(min(a.shape[0], s.shape[0]))), T, p, _qim_far_z(a, s, T), names
 
-    # the grid of the image, or the one found if its lattice is stronger
-    offset, D = (0, 0), dct((0, 0))
-    found = _qim_grid_offset(Y)
-    if found != (0, 0):
-        Df = dct(found)
-        if Df[0] > D[0]:
-            offset, D = found, Df
+    def dwt(level, offset):
+        names, a, s = _qim_wavelet_domain(Y, level, offset)[1:]
+        a, s = _qim_sample(a), _qim_sample(s)
+        # the lattice away from 0, at its best period, in each subband and
+        # in HL and LH together (a message spread over both)
+        def far(T):
+            pair = _qim_far_z(a[:, :2].reshape(-1, 1), s[:, :2].reshape(-1, 1), T)
+            return np.concatenate([_qim_far_z(a, s, T), pair])
+        Z = np.stack([far(T) for T in QIM_WAVELET_PERIODS], axis=1)
+        p, t = np.unravel_index(np.argmax(Z), Z.shape)
+        return float(Z[p, t]), QIM_WAVELET_PERIODS[t], p, Z[:, t], names + [names[0] + "+LH"]
+
+    # each domain in the grid of the image, or in the one found if its
+    # lattice is stronger there (a crop)
+    def grid(measure, level=None):
+        offset, M = (0, 0), measure((0, 0))
+        found = _qim_grid_offset(Y, level)
+        if found != (0, 0):
+            Mf = measure(found)
+            if Mf[0] > M[0]:
+                offset, M = found, Mf
+        return offset, M
+
+    domains = [("dct",) + grid(dct)] + \
+              [(f"dwt{level}",) + grid(lambda o, level=level: dwt(level, o), level) for level in (2, 3)]
+    dct_offset = domains[0][1]
     best, scores = None, {}
-    for domain, names, a, s in [("dct", D[4], None, None)] + _qim_domains(Y)[1:]:
-        if domain == "dct":
-            score, T, p, z, names = D
-        else:
-            a, s = _qim_sample(a), _qim_sample(s)
-            # the lattice away from 0, at its best period, in each subband and
-            # in HL and LH together (a message spread over both)
-            def far(T):
-                pair = _qim_far_z(a[:, :2].reshape(-1, 1), s[:, :2].reshape(-1, 1), T)
-                return np.concatenate([_qim_far_z(a, s, T), pair])
-            Z = np.stack([far(T) for T in QIM_WAVELET_PERIODS], axis=1)
-            names = names + [names[0] + "+LH"]
-            p, t = np.unravel_index(np.argmax(Z), Z.shape)
-            score, T = float(Z[p, t]), QIM_WAVELET_PERIODS[t]
-            z = Z[:, t]
+    for domain, offset, (score, T, p, z, names) in domains:
         scores[domain] = score
         threshold = QIM_THRESHOLD if domain == "dct" else QIM_WAVELET_THRESHOLD
         if best is None or score/threshold > best["score"]/best["threshold"]:
@@ -2472,12 +2492,12 @@ def qim_check(I):
             best = {"score": score, "threshold": threshold, "domain": domain,
                     "position": names[p], "delta": float(2*T),
                     "lattice": bool(peak[p]),
-                    "positions": [names[i] for i in np.flatnonzero(peak)]}
+                    "positions": [names[i] for i in np.flatnonzero(peak)],
+                    "offset": offset}
     best["scores"] = scores
-    best["offset"] = offset
     # traces of a JPEG (DC and chroma) in the grid of the image and in the
     # one used by the DCT: the strongest one is the grid of the JPEG
-    grids = [(0, 0)] if offset == (0, 0) else [(0, 0), offset]
+    grids = [(0, 0)] if dct_offset == (0, 0) else [(0, 0), dct_offset]
     traces = [(_qim_dc_z(Y[o[0]:, o[1]:]), _qim_chroma_z(I[o[0]:, o[1]:]), o) for o in grids]
     dc, chroma, grid = max(traces, key=lambda t: max(t[0]/QIM_JPEG_DC, t[1]/QIM_JPEG_CHROMA))
     best["dc"], best["chroma"] = dc, chroma

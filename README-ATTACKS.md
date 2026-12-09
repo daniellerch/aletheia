@@ -512,13 +512,14 @@ requires the lattice to hold away from 0 (coefficients with
 a structure aligned with the grid of the wavelet near 0. The same test away from 0 tells a lattice of plain QIM
 (which moves the coefficients to +-T, +-2T...) from the dithered variants,
 which are reported as "changes aligned with the grid". A stego cropped
-after the embedding no longer has its 8x8 grid at pixel (0, 0), so the
-grid is searched: the same difference is measured, in a sample of 256
-blocks, at the 64 possible origins, against the grids shifted by half a
-block horizontally, vertically and in both directions (the smallest of the
-three), and the DCT is measured at the origin found when it gives a higher
-score than the origin (0, 0). The wavelet is measured only at the origin
-(0, 0). Level 1 of the
+after the embedding no longer has its grid at pixel (0, 0), so the grid of
+each domain is searched: the same difference is measured, in a sample of
+the coefficients (256 blocks of the DCT, 4096 coefficients of the wavelet),
+at every possible origin (64 in the DCT and in level 3 of the wavelet, 16 in
+level 2), against the grids shifted by half a block horizontally,
+vertically and in both directions (the smallest of the three), and each
+domain is measured at the origin found when it gives a higher score than
+the origin (0, 0). Level 1 of the
 wavelet and steps below 6 are not searched (structures of 2 and 4 pixels of
 demosaicking and resizing).
 
@@ -559,7 +560,7 @@ covers not reported as stego. Default delta:
 | DIV2K | 99.4% | 95.1% | 99.8% | 44.7% | 78.7% | 28.4% | 63.5% | 10.4% | 55.4% | 96.7% | 100.0% |
 | ALASKA2 JPEG | 99.9% | 71.4% | 73.5% | 64.0% | 69.8% | 61.6% | 67.7% | 59.2% | 66.1% | 72.9% | 75.0% |
 | CLIC mobile | 99.6% | 94.9% | 99.6% | 49.2% | 85.9% | 27.6% | 73.0% | 7.7% | 64.1% | 90.1% | 99.0% |
-| CLIC professional | 99.3% | 94.1% | 98.9% | 49.0% | 74.9% | 33.6% | 62.8% | 12.2% | 55.3% | 93.0% | 99.3% |
+| CLIC professional | 99.3% | 94.0% | 98.9% | 49.0% | 74.9% | 33.5% | 62.8% | 12.0% | 55.4% | 92.4% | 99.3% |
 
 DM is dither modulation (`qim-dct-dither-sim`). Other values of delta,
 payload 0.40:
@@ -598,22 +599,24 @@ and 0), % reported as stego (covers: % not reported as stego):
 
 | Set | Covers | QIM 0.40 | DM 0.40 | DC-QIM 0.40 | STDM 0.40 | QIM DWT 0.40 |
 |-----|--------|----------|---------|-------------|-----------|--------------|
-| BOSSbase | 100.0% | 99.8% | 86.4% | 75.7% | 66.4% | 32.4% |
-| BOWS2 | 98.8% | 100.0% | 80.5% | 67.6% | 52.4% | 25.4% |
-| ALASKA2 TIFF | 99.2% | 99.9% | 61.6% | 46.3% | 39.1% | 22.7% |
-| DIV2K | 99.5% | 99.8% | 70.3% | 53.0% | 42.9% | 21.4% |
-| ALASKA2 JPEG | 99.9% | 73.8% | 69.2% | 66.4% | 64.4% | 62.2% |
-| CLIC mobile | 99.5% | 99.5% | 78.5% | 59.6% | 49.7% | 14.8% |
-| CLIC professional | 99.4% | 99.0% | 67.9% | 54.7% | 44.9% | 24.3% |
+| BOSSbase | 99.9% | 99.8% | 86.4% | 75.7% | 66.4% | 100.0% |
+| BOWS2 | 98.8% | 100.0% | 80.5% | 67.6% | 52.4% | 100.0% |
+| ALASKA2 TIFF | 99.1% | 99.9% | 61.6% | 46.3% | 39.1% | 100.0% |
+| DIV2K | 99.4% | 99.8% | 70.3% | 53.0% | 42.9% | 100.0% |
+| ALASKA2 JPEG | 99.9% | 73.8% | 69.2% | 66.4% | 64.4% | 76.1% |
+| CLIC mobile | 99.1% | 99.5% | 78.5% | 59.6% | 49.1% | 98.4% |
+| CLIC professional | 99.2% | 99.0% | 67.9% | 54.7% | 44.7% | 99.3% |
 
 Plain QIM is detected as without the crop, and the grid found is that of
 the embedding in all the stegos detected in the DCT. The dithered variants
 lose 5-15 points, and the grid found is the right one in only 48-63% of
 the stegos detected in the DCT: their changes are weaker, and the
 difference sometimes points to another grid (still a sign of hidden data,
-at the wrong origin). QIM in the wavelet is detected much less after a crop
-(15-32%, outside ALASKA2 JPEG), because the wavelet does not search the
-grid.
+at the wrong origin). QIM in the wavelet is detected as without the crop
+(98-100%, outside ALASKA2 JPEG), and the grid of 4 pixels found is that of
+the embedding in 96.6% of the stegos detected in the wavelet. The cropped
+covers have at most 0.5 points more false positives than the uncropped ones
+(CLIC mobile, whose covers can have the lattice of a JPEG in the wavelet).
 
 JPEG files: 1000 images of ALASKA2 JPEG (the original files of the ALASKA2
 JPEG set), % reported as stego:

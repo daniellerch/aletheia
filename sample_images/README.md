@@ -18,6 +18,7 @@ test material; their source identifiers are recorded in `manifest.json`.
 | `pairs/dci` | 16 matching JPEG cover/stego/double-stego files | `split-sets-dci`, DCI workflows |
 | `bruteforce` | F5, Steghide, OutGuess and OpenStego stegos plus a known wordlist | all `brute-force-*` commands |
 | `qim/spatial` | 6 never-compressed PNG covers and 10 stegos of the robust QIM simulators for bitmaps | QIM simulators, `qim-check` |
+| `qim/crop` | the 16 images of `qim/spatial` cropped by a few pixels at the top and at the left | `qim-check` with the grid of the embedding shifted |
 | `qim/jpeg` | 6 JPEG covers and 8 stegos of the robust QIM simulators for JPEG | JPEG QIM simulators, `qim-check` |
 | `transparency` | 2 RGBA covers with a transparent background and 6 stegos with data in the transparent pixels or in the alpha channel | `transparency-check`, `transparency-extract`, LSB attacks without the transparent pixels |
 
@@ -85,6 +86,20 @@ lattice of QIM (`qim-check` then gives no verdict and refers to
 | `49744_qim-dwt.png`, `76230_qim-dwt.png` | QIM in the HL and LH subbands of level 2 of the Haar wavelet (`qim-dwt-sim`) |
 
 In flat areas, the change shows at high zoom as a fine texture of 8x8 blocks.
+
+### `qim/crop`
+
+The covers and stegos of `qim/spatial` cropped after the embedding: the
+first rows and columns are removed (`_crop-DY-DX` in the name: DY rows at the
+top, DX columns at the left), so the 8x8 grid of the DCT and the grid of the
+wavelet no longer start at pixel (0, 0). `qim-check` searches the grid of
+each domain, and gives the same verdicts as with `qim/spatial`. The images
+were not recompressed: the pixels are the same as in `qim/spatial`.
+
+| File | What it is |
+| --- | --- |
+| `NNNNN_cover_crop-DY-DX.png` | a cover of `qim/spatial`, cropped |
+| `NNNNN_<simulator>_crop-DY-DX.png` | the stego of `qim/spatial` with the same name, cropped |
 
 ### `qim/jpeg`
 

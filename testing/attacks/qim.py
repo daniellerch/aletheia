@@ -24,7 +24,8 @@ SPATIAL_CONDS = [("cover", None, 0, None)] + \
      ["qim-dct", "qim-dct-dither", "dc-qim-dct", "stdm-dct", "qim-dwt"] for p in (0.10, 0.40)] + \
     [(f"{sim}-040-d{d}", sim, 0.40, d) for sim in ["qim-dct", "qim-dct-dither"] for d in (8, 24)]
 # The same, cropped by 0 to 7 pixels at the top and at the left (not both 0):
-# the 8x8 grid of the embedding is no longer the one of the image
+# the grid of the embedding (8x8 or of the wavelet) is no longer the one of
+# the image
 CROP_CONDS = [("crop-" + c, sim, p, d) for c, sim, p, d in SPATIAL_CONDS
               if c in ("cover", "qim-dct-040", "qim-dct-dither-040", "dc-qim-dct-040", "stdm-dct-040", "qim-dwt-040")]
 JPEG_CONDS = [("cover", None, 0, None)] + \
@@ -207,11 +208,16 @@ def table():
             rc = [x for x in r if x["cond"] == c]
             cells.append(pct(rc, (lambda x: not detected(x)) if c.endswith("cover") else detected))
         print(f"| {names[ds]} | " + " | ".join(cells) + " |")
-    print("\nCrops: the 8x8 grid found is the one of the embedding (% of the stegos detected in the DCT)\n")
+    print("\nCrops: the grid found is the one of the embedding (% of the stegos detected in that domain)\n")
+    period = {"dct": 8, "dwt2": 4, "dwt3": 8}
+    def right(x):
+        P = period[x["domain"]]
+        return tuple((P-int(v)) % P for v in x["crop"].split("-")) == tuple(int(v) for v in x["offset"].split("-"))
     for c, *_ in CROP_CONDS[1:]:
-        rc = [x for x in rows if x["cond"] == c and verdict(x) == "stego" and x["domain"] == "dct"]
-        right = lambda x: tuple((8-int(v)) % 8 for v in x["crop"].split("-")) == tuple(int(v) for v in x["offset"].split("-"))
-        print(f"| {c} | {len(rc)} | {pct(rc, right)} |")
+        for d in ("dct", "dwt2"):
+            rc = [x for x in rows if x["cond"] == c and verdict(x) == "stego" and x["domain"] == d]
+            if rc:
+                print(f"| {c} | {d} | {len(rc)} | {pct(rc, right)} |")
     print("\nIdentified as a lattice of plain QIM (% of the stegos detected)\n")
     for c in conds[1:]:
         rc = [x for x in rows if x["cond"] == c and verdict(x) == "stego" and not x["jpeg"]]
