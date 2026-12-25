@@ -1,6 +1,11 @@
 
 # Aletheia: an open-source toolbox for steganalysis
 [![DOI](https://joss.theoj.org/papers/10.21105/joss.05982/status.svg)](https://doi.org/10.21105/joss.05982)
+[![Try it online](https://img.shields.io/badge/Try%20it%20online-stegoscan.com-2ea44f)](https://stegoscan.com)
+
+> **Try it online, without installing anything:** [StegoScan](https://stegoscan.com)
+> is a web tool based on Aletheia. Upload an image and it is analyzed in your
+> browser: the image is never sent to a server.
 
 
 ## What is Aletheia?
