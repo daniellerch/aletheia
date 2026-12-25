@@ -31,6 +31,11 @@
     "stegos": ["text in the bytes of the transparent pixels", "2048 random bytes in the transparent pixels", "LSB of all the transparent pixels", "LSB replacement 0.40 in RGB", "LSB replacement 0.40 in alpha", "text in bit 0 of alpha"],
     "seed": 2026
   },
+  "synthetic": {
+    "covers": "synthetic images drawn with PIL (DejaVu fonts) at 4x and reduced with Lanczos to 512x512: diagram, chart, screenshot (RGB), icon (RGBA), gray (L)",
+    "stegos": {"diagram_lsbm.png": "lsbm-sim 0.05", "chart_lsbm.png": "lsbm-sim 0.10", "gray_lsbm.png": "lsbm-sim 0.10", "screenshot_lsbm-blue.png": "LSB matching 0.10 in the blue channel only", "icon_lsbm.png": "LSB matching 0.10 in RGB of the opaque pixels", "diagram_hill.png": "hill-color-sim 0.40", "chart_uniw.png": "s-uniward-color-sim 0.40", "screenshot_lsbr.png": "lsbr-sim 0.10"},
+    "seed": 2026
+  },
   "bruteforce": {
     "password_file": "passwords.txt",
     "known_fixture_password": "aletheia-test-password",

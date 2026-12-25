@@ -210,6 +210,8 @@ if __name__ == "__main__":
               "div_q80", "div_f5010", "div_f5020", "div_f5040"]:
         os.makedirs(f"{E}/cal/{d}", exist_ok=True)
     with Pool(WORKERS) as pool:
-        list(pool.imap_unordered(calibration_alaska, list(enumerate(sorted(glob.glob(f"{E}/alaska/cover/*.jpg"))[:300]))))
-        list(pool.imap_unordered(calibration_div2k, list(enumerate(sorted(glob.glob(f"{E}/div2k/cover/*.png"))))))
+        jobs = list(enumerate(sorted(glob.glob(f"{E}/alaska/cover/*.jpg"))[:300]))
+        list(progress(pool.imap_unordered(calibration_alaska, jobs), len(jobs), "calibration alaska"))
+        jobs = list(enumerate(sorted(glob.glob(f"{E}/div2k/cover/*.png"))))
+        list(progress(pool.imap_unordered(calibration_div2k, jobs), len(jobs), "calibration div2k"))
     print("done")

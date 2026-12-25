@@ -1138,6 +1138,11 @@ def _camera_trailer(raw, data):
         return "a line ending or whitespace, as some tools write"
     if data[-4:] == b"SEFT":
         return "Samsung metadata trailer (SEF)"
+    # Huawei: the trailer ends with its own length (32 bits, little endian)
+    # and the tag 'ctrace'
+    if data[-8:] == b"ctrace\x00\x00" and \
+       int.from_bytes(data[-12:-8], "little") + 12 == len(data):
+        return "Huawei camera trace trailer (ctrace)"
     if raw[:2] != b"\xFF\xD8":
         return None
     segments = _jpeg_app_segments(raw)
@@ -1172,11 +1177,20 @@ def appended_data(path):
 # {{{ metadata_findings()
 METADATA_LARGE = 1024    # bytes of a comment or text chunk considered large
 METADATA_BASE64_RUN = 200 # base64/hex-like characters in a row
+METADATA_ZEROS = 0.8     # fraction of zero bytes of a sparse APP segment (cameras)
 
+# APP3 to APP8: debug and tuning data of phone cameras, by its magic bytes
+# (Motorola 'MMIMETA', LG 'stat1S', and the fixed sequences of the
+# Motorola E3, Wiko Lenny2 and Sony Xperia E5 cameras of FODB)
 _KNOWN_APP_PREFIXES = {
     0xE0: (b"JFIF\x00", b"JFXX\x00"),
     0xE1: (b"Exif\x00", b"http://ns.adobe.com/"),
     0xE2: (b"ICC_PROFILE\x00", b"MPF\x00", b"FPXR\x00", b"urn:iso:std:iso:ts:21496"),
+    0xE3: (b"\n\nstat1S\n\n",),
+    0xE5: (b"\xFB\xFA\xF9\xF8",),
+    0xE6: (b"MMIMETA\x00", b"\x02\xF2\xF1\xF0", b"\x03\xF2\xF1\xF0"),
+    0xE7: (b"\xF7\xF6\xF5\xF4",),
+    0xE8: (b"\xFF\xFE\xFD\xFC",),
     0xEB: (b"JP",),
     0xEC: (b"Ducky",),
     0xED: (b"Photoshop 3.0\x00", b"Adobe_CM"),
@@ -1273,7 +1287,7 @@ def _jpeg_metadata_findings(raw):
             content = _embedded_content(payload)
             if content and content[0] == "danger":
                 findings.append(("danger", f"Unknown {name} contains {content[1]} ({len(payload)} bytes)", payload))
-            elif len(payload) > METADATA_LARGE:
+            elif len(payload) > METADATA_LARGE and payload.count(0) < METADATA_ZEROS*len(payload):
                 findings.append(("warn", f"Unknown {name} ({len(payload)} bytes)", payload))
 
     # Layout of the Java encoder of James R. Weeks (F5, Stegosuite): JFIF 1.00, both
@@ -1677,6 +1691,7 @@ TRANSPARENT_NOISE = 0.05
 TRANSPARENT_RANDOM = 0.2
 ALPHA_NOISE = 0.03
 TRANSPARENT_TEXT_STEP = 8
+TRANSPARENT_TEXT_BACKGROUND = 8    # pixels of the background color that end a text
 TRANSPARENT_STRIP = 16
 TRANSPARENT_MIN_NOISY = 64
 TRANSPARENT_ORDERS = {"rows": lambda A: A.reshape(-1, *A.shape[2:]),
@@ -1788,15 +1803,33 @@ def transparent_layouts(channels=3):
                 for order in ["msb", "lsb"]:
                     yield f"b{bits},{chans},{scan},{order}"
 
-def transparent_stream(I, layout, max_bytes=None):
+def _transparent_text_end(P):
+    """ Number of pixels of P (Nx1 or Nx3, in scan order) before the first
+        TRANSPARENT_TEXT_BACKGROUND pixels in a row of the background color
+        (the most common one): a text written over a constant color ends
+        there, also when the bytes of that color are printable characters
+        and would continue it """
+    P = P.astype(np.int64)
+    keys = P[:,0] if P.shape[1] == 1 else (P[:,0] << 16) | (P[:,1] << 8) | P[:,2]
+    n = TRANSPARENT_TEXT_BACKGROUND
+    if len(keys) < n:
+        return len(keys)
+    u, cnt = np.unique(keys, return_counts=True)
+    bg = np.convolve((keys == u[cnt.argmax()]).astype(np.int64), np.ones(n, np.int64), "valid") == n
+    return int(bg.argmax()) if bg.any() else len(keys)
+
+def transparent_stream(I, layout, max_bytes=None, text=False):
     """ Bytes formed by the transparent pixels of I (HxWx4 or HxWx2) in a
-        layout of transparent_layouts() """
+        layout of transparent_layouts(). With text, only the pixels before
+        the background color (_transparent_text_end) """
     C, A = split_alpha(I)
     if C.ndim == 2:
         C = C[:,:,None]
     parts = layout.split(",")
     scan = parts[2]
     P = TRANSPARENT_ORDERS[scan](C)[TRANSPARENT_ORDERS[scan](A == 0)]
+    if text:
+        P = P[:_transparent_text_end(P)]
     chans = parts[1]
     if chans != "gray":
         P = P[:, ["RGB".index(c) for c in chans]]
@@ -1819,6 +1852,11 @@ def transparent_messages(I):
     for layout in transparent_layouts(1 if C.ndim == 2 else 3):
         d = transparent_stream(I, layout, LSB_SCAN_BYTES)
         r = _lsb_find(d)
+        if r is None or r[1] == "text":
+            d = transparent_stream(I, layout, LSB_SCAN_BYTES, text=True)
+            r = _lsb_find(d)
+            if r and r[1] != "text":
+                r = None
         if r and r[1] == "text" and layout.startswith("bytes,"):
             t = np.frombuffer(d[r[0]:r[0]+_lsb_text(d, r[0])[0]], np.uint8).astype(int)
             step = 1 if ",gray," in layout else 3
@@ -1834,7 +1872,7 @@ def transparent_messages(I):
 
 def transparent_message_data(I, message):
     """ Data of a message found by transparent_messages() """
-    return _message_data(transparent_stream(I, message["layout"]), message)
+    return _message_data(transparent_stream(I, message["layout"], text=message["kind"] == "text"), message)
 
 def transparent_layout_description(layout):
     parts = layout.split(",")
@@ -2174,16 +2212,20 @@ def _jpeg_check(B, Q, idct):
             comp[i] = True
     return comp, decid
 
-def jpeg_compatibility(I):
+def jpeg_compatibility(I, synthetic=True):
     """ JPEG compatibility attack on an uncompressed image (HxW or HxWxC).
         Returns a dict: 'verdict' ("stego", "cover", "no-jpeg" if the image
-        does not come from a JPEG, "quality-too-high" or "too-few-blocks"),
-        'table' (description of the quantization table), 'score' (lattice
-        score), 'grid' (offset), 'decoder', 'blocks' (decidable blocks) and
-        'incompatible' (incompatible blocks) """
-    Y, ok = _jpeg_luminance(I)
+        does not come from a JPEG, "quality-too-high", "too-few-blocks" or,
+        with synthetic, "synthetic" for a synthetic image, see
+        is_synthetic()), 'table' (description of the quantization table),
+        'score' (lattice score), 'grid' (offset), 'decoder', 'blocks'
+        (decidable blocks) and 'incompatible' (incompatible blocks) """
     r = {"verdict": "no-jpeg", "table": None, "score": 0.0, "grid": (0, 0),
          "decoder": None, "blocks": 0, "incompatible": 0}
+    if synthetic and is_synthetic(I):
+        r["verdict"] = "synthetic"
+        return r
+    Y, ok = _jpeg_luminance(I)
     best = None
     for oy, ox in _jpeg_grid_candidates(Y):
         Bo = _blocks8(Y, oy, ox)
@@ -2435,7 +2477,7 @@ def _qim_chroma_z(I):
             z = max(z, float(d.max()*np.sqrt(min(a.shape[0], s.shape[0]))))
     return z
 
-def qim_check(I):
+def qim_check(I, synthetic=True):
     """ QIM attack on an uncompressed image (HxW or HxWxC). Returns a dict:
         'verdict' ("stego", "cover" or "jpeg" if the image comes from a JPEG),
         'scores' (score of each domain: "dct", "dwt2", "dwt3"), 'score' and
@@ -2446,7 +2488,10 @@ def qim_check(I):
         grid of the image or, if its lattice is stronger, the one found by
         _qim_grid_offset(), as in a crop), 'dc' and 'chroma' (z of the lattice of the DC coefficient and
         of the chroma) and 'jpeg' (result of jpeg_compatibility() for an
-        image that comes from a JPEG) """
+        image that comes from a JPEG). With synthetic, a synthetic image
+        (is_synthetic()) gets the verdict "synthetic", without the rest """
+    if synthetic and is_synthetic(I):
+        return {"verdict": "synthetic", "score": 0.0}
     Y = _qim_luminance(I)
 
     def dct(offset):
@@ -2504,7 +2549,7 @@ def qim_check(I):
     best["verdict"] = "stego" if best["score"] > best["threshold"] else "cover"
     best["jpeg"] = None
     if best["verdict"] == "stego" and (best["dc"] > QIM_JPEG_DC or best["chroma"] > QIM_JPEG_CHROMA):
-        best["verdict"], best["jpeg"] = "jpeg", jpeg_compatibility(I[grid[0]:, grid[1]:])
+        best["verdict"], best["jpeg"] = "jpeg", jpeg_compatibility(I[grid[0]:, grid[1]:], synthetic=False)
         # traces of a JPEG, but a luminance that fits no JPEG and a lattice in
         # its 8x8 DCT: it was changed after the decompression
         if best["jpeg"]["verdict"] == "no-jpeg" and \
@@ -2548,4 +2593,228 @@ def qim_check_coefficients(C):
                     "positions": [names[i] for i in np.flatnonzero(zs > QIM_JPEG_THRESHOLD)]}
     best["verdict"] = "stego" if best["score"] > QIM_JPEG_THRESHOLD else "cover"
     return best
+# }}}
+
+
+# {{{ synthetic_check()
+# ±1 embedding (LSB matching and similar) in synthetic images: graphics,
+# icons, drawings, diagrams and screenshots. They have flat areas of exactly
+# one color, which a ±1 change breaks with isolated pixels that no rendering
+# makes. First a gate that decides whether the image is synthetic with
+# measures that a ±1 change barely moves (so a cover and its stego get the
+# same decision), then the ±1 changes in the flat areas.
+SYNTHETIC_MIN_PIXELS = 128*128   # opaque pixels
+SYNTHETIC_MIN_EDGES = 50         # strong steps: without them there is no content
+SYNTHETIC_COVERAGE = 0.9         # pixels in the 16 main ±1 color cubes (4 in gray)
+SYNTHETIC_SHARP = 0.1            # strong steps with flat pixels at both sides
+SYNTHETIC_SPAN = 40              # with the coverage: two main colors this far apart
+SYNTHETIC_SPAN_MASS = 0.01       # main colors: cubes with 1% of the pixels or more
+SYNTHETIC_SINGLE = 0.99          # one color: pixels in the main ±1 color cube
+SYNTHETIC_MIN_FLAT = 2000        # flat (or saturated) pixels of a channel
+SYNTHETIC_THRESHOLDS = {"isolated": 0.012, "extrema": 0.025, "saturated": 0.03}
+
+def _synthetic_planes(I):
+    """ (pixels HxWxC int16, opaque mask) of an image read as HxW, HxWx2,
+        HxWx3 or HxWx4. A color image with R=G=B is taken as gray. Only the
+        fully opaque pixels are analyzed: the color of the partially
+        transparent ones (antialiased borders) is not that of the drawing """
+    C, A = split_alpha(I)
+    C = np.asarray(C)
+    if C.ndim == 2:
+        C = C[:,:,None]
+    C = C[:,:,:3]
+    if C.shape[2] == 3 and np.array_equal(C[:,:,0], C[:,:,1]) and np.array_equal(C[:,:,1], C[:,:,2]):
+        C = C[:,:,:1]
+    mask = np.ones(C.shape[:2], bool) if A is None else (A == 255)
+    return C.astype(np.int16), mask
+
+def _synthetic_coverage(X, mask, k):
+    """ Fraction of the opaque pixels in the k cubes of colors at distance
+        ±1 (intervals of 3 levels in gray) that cover most of them, chosen
+        one after the other (greedy), and the span: the largest difference
+        (in some channel) between the centers of two of those cubes with
+        SYNTHETIC_SPAN_MASS of the pixels or more. A dark or a smooth
+        photograph (night, sky) can have its colors in a few cubes, but
+        all of them close together """
+    P = X[mask].astype(np.int64)
+    if P.shape[1] == 1:
+        keys = P[:,0]
+        off = np.arange(-1, 2, dtype=np.int64)
+    else:
+        keys = (P[:,0] << 16) | (P[:,1] << 8) | P[:,2]
+        o = np.arange(-1, 2)
+        off = (o[:,None,None]*65536 + o[None,:,None]*256 + o[None,None,:]).ravel().astype(np.int64)
+    u, cnt = np.unique(keys, return_counts=True)
+    def look(q):
+        i = np.minimum(np.searchsorted(u, q), len(u)-1)
+        return i, u[i] == q
+    rem = cnt.astype(np.int64)
+    score = np.zeros(len(u), np.int64)
+    for d in off:
+        i, ok = look(u+d)
+        score[ok] += rem[i[ok]]
+    covered = 0
+    main = []
+    for _ in range(k):
+        j = int(score.argmax())
+        i, ok = look(u[j]+off)
+        R = i[ok]
+        R = R[rem[R] > 0]
+        m = int(rem[R].sum())
+        covered += m
+        if m >= SYNTHETIC_SPAN_MASS*len(keys):
+            c = int(u[j])
+            main.append((c,) if P.shape[1] == 1 else (c >> 16, (c >> 8) & 255, c & 255))
+        for r in R:
+            i2, ok2 = look(u[r]+off)
+            score[i2[ok2]] -= rem[r]
+        rem[R] = 0
+    span = max((max(abs(a-b) for a, b in zip(p, q)) for p in main for q in main), default=0)
+    return covered / len(keys), span
+
+def _synthetic_edges(X, mask):
+    """ Strong steps (≥40 in some channel) between two opaque pixels, in
+        rows and columns, and the fraction of them that are sharp: the
+        pixels at both sides of the step are flat (difference ≤2) """
+    strong = sharp = 0
+    for A, M in ((X, mask), (X.transpose(1, 0, 2), mask.T)):
+        d = np.abs(np.diff(A, axis=1)).max(axis=2)
+        m4 = M[:,:-3] & M[:,1:-2] & M[:,2:-1] & M[:,3:]
+        s = (d[:,1:-1] >= 40) & m4
+        side = (d[:,:-2] <= 2) & (d[:,2:] <= 2)
+        strong += int(s.sum())
+        sharp += int((s & side).sum())
+    return strong, sharp / max(strong, 1)
+
+def _synthetic_pm1(x, valid):
+    """ ±1 changes in the flat areas of a channel x. Flat: 5x5 windows of
+        opaque pixels with a range ≤4.
+        - isolated: pixels at ±1 from a 3x3 ring of exactly one value.
+        - extrema: strict local extrema with a 3x3 range ≥2 (a +1 next to a
+          -1), which rounding and dithering do not make.
+        - saturated: in 5x5 windows with 254 and 255 (or 0 and 1), where
+          LSB matching can only go to 254 (or 1), the pixels at 254 (or 1)
+          with at most one 4-neighbour at the same value (scattered, not an
+          area of that color). """
+    ring = np.ones((3, 3), bool); ring[1, 1] = False
+    mn5, mx5 = ndimage.minimum_filter(x, 5), ndimage.maximum_filter(x, 5)
+    flat = valid & ((mx5-mn5) <= 4)
+    nmax = ndimage.maximum_filter(x, footprint=ring, mode="nearest")
+    nmin = ndimage.minimum_filter(x, footprint=ring, mode="nearest")
+    r3 = np.maximum(nmax, x) - np.minimum(nmin, x)
+    isolated = int((flat & (nmax == nmin) & (np.abs(x-nmax) == 1)).sum())
+    extrema = int((flat & ((x > nmax) | (x < nmin)) & (r3 >= 2)).sum())
+    win = valid & (((mn5 == 254) & (mx5 == 255)) | ((mn5 == 0) & (mx5 == 1)))
+    u = (((x == 254) & (mn5 == 254)) | ((x == 1) & (mx5 == 1))).astype(np.int8)
+    same = np.zeros_like(u)
+    same[1:,:] += u[:-1,:]; same[:-1,:] += u[1:,:]
+    same[:,1:] += u[:,:-1]; same[:,:-1] += u[:,1:]
+    nflat, nsat = int(flat.sum()), int(win.sum())
+    scattered = int((win & (u > 0) & (same <= 1)).sum())
+    ok = nflat >= SYNTHETIC_MIN_FLAT
+    oks = nsat >= SYNTHETIC_MIN_FLAT
+    return {"flat": nflat, "saturated_pixels": nsat,
+            "isolated": isolated/nflat if ok else None,
+            "extrema": extrema/nflat if ok else None,
+            "saturated": scattered/nsat if oks else None}
+
+def _synthetic_alpha_edges(A):
+    """ Strong steps (≥40) of the alpha channel, in rows and columns """
+    if A is None:
+        return 0
+    A = np.asarray(A).astype(np.int16)
+    return int((np.abs(np.diff(A, axis=0)) >= 40).sum() + (np.abs(np.diff(A, axis=1)) >= 40).sum())
+
+def _synthetic_gate(X, mask, A=None):
+    """ Whether the image is synthetic: a dict with 'pixels', 'edges',
+        'sharp', 'coverage' and 'verdict' ("too-small", "not-synthetic", or
+        None if it is synthetic). A is the alpha channel, or None: a drawing
+        of a single color with its shape only in the alpha channel (a
+        silhouette, a black emoji) has no steps in the color, but its
+        opaque pixels are all of one color, which no photograph is """
+    gray = X.shape[2] == 1
+    r = {"channels": "gray" if gray else "RGB"[:X.shape[2]], "pixels": int(mask.sum()), "verdict": None}
+    if r["pixels"] < SYNTHETIC_MIN_PIXELS:
+        r["verdict"] = "too-small"
+        return r
+    r["edges"], r["sharp"] = _synthetic_edges(X, mask)
+    r["coverage"], r["span"] = _synthetic_coverage(X, mask, 4 if gray else 16)
+    flat_colors = r["coverage"] >= SYNTHETIC_COVERAGE and r["span"] >= SYNTHETIC_SPAN
+    if r["edges"] >= SYNTHETIC_MIN_EDGES and (flat_colors or r["sharp"] >= SYNTHETIC_SHARP):
+        return r
+    if A is not None and _synthetic_alpha_edges(A) >= SYNTHETIC_MIN_EDGES \
+            and _synthetic_coverage(X, mask, 1)[0] >= SYNTHETIC_SINGLE:
+        r["single_color"] = True
+        return r
+    r["verdict"] = "not-synthetic"
+    return r
+
+def is_synthetic(I):
+    """ True if synthetic_check() takes the image (HxW, HxWx2, HxWx3 or
+        HxWx4, 8 bits) as synthetic: flat colors with sharp edges. The
+        attacks built for photographs (qim_check, jpeg_compatibility) give
+        no verdict on them: the same edge between the same two colors
+        repeats many times at the same position of a block, so their
+        coefficients take a few values repeated hundreds of times, not the
+        continuous values the statistics of those attacks assume """
+    if np.asarray(split_alpha(I)[0]).dtype != np.uint8:
+        return False
+    return _synthetic_gate(*_synthetic_planes(I), split_alpha(I)[1])["verdict"] is None
+
+def synthetic_check(I):
+    """ ±1 embedding (LSB matching, and adaptive schemes such as HILL or
+        S-UNIWARD at high payloads) in a synthetic image, read as HxW,
+        HxWx2, HxWx3 or HxWx4 with 8 bits. Verdicts:
+        - "not-8-bit", "too-small": not analyzed.
+        - "not-synthetic": no verdict (photographs and other natural images).
+        - "few-flat": synthetic, but too few flat areas.
+        - "stego" or "cover".
+        Each channel is measured apart (embedding in a single channel), and
+        the measure most above its threshold is reported. """
+    C, _ = split_alpha(I)
+    if np.asarray(C).dtype != np.uint8:
+        return {"verdict": "not-8-bit"}
+    X, mask = _synthetic_planes(I)
+    gray = X.shape[2] == 1
+    r = _synthetic_gate(X, mask, split_alpha(I)[1])
+    if r["verdict"] is not None:
+        return r
+    valid = ndimage.minimum_filter(mask.astype(np.uint8), 5, mode="constant") > 0
+    best = None
+    measured = False
+    for c in range(X.shape[2]):
+        m = _synthetic_pm1(X[:,:,c], valid)
+        for name, t in SYNTHETIC_THRESHOLDS.items():
+            if m[name] is None:
+                continue
+            measured = True
+            if best is None or m[name]/t > best["value"]/best["threshold"]:
+                best = {"measure": name, "channel": r["channels"] if gray else "RGB"[c],
+                        "value": m[name], "threshold": t}
+    if not measured:
+        r["verdict"] = "few-flat"
+        return r
+    r.update(best)
+    r["verdict"] = "stego" if best["value"] >= best["threshold"] else "cover"
+    return r
+
+def synthetic_check_message(r):
+    """ One line describing the result of synthetic_check() """
+    v = r["verdict"]
+    if v == "not-8-bit":
+        return "Not checked: only images with 8 bits per channel"
+    if v == "too-small":
+        return f"No verdict: too few fully opaque pixels ({r['pixels']}, at least {SYNTHETIC_MIN_PIXELS})"
+    if v == "not-synthetic":
+        return "No verdict: not a synthetic image (no flat colors with sharp edges)"
+    if v == "few-flat":
+        return "No verdict: synthetic image, but with too few flat areas"
+    what = {"isolated": "isolated pixels at ±1 in flat areas",
+            "extrema": "local extrema at ±1 in flat areas",
+            "saturated": "scattered pixels at 254 (or 1) in areas at 255 (or 0)"}[r["measure"]]
+    ch = "" if r["channel"] == "gray" else f", channel {r['channel']}"
+    stat = f"{100*r['value']:.2f}% {what}{ch}; threshold {100*r['threshold']:.1f}%"
+    if v == "stego":
+        return f"Hidden data found: synthetic image with ±1 changes in its flat areas, as LSB matching and other ±1 embedding leave ({stat})"
+    return f"No hidden data found: synthetic image ({stat})"
 # }}}

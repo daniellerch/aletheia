@@ -69,7 +69,8 @@ def report(rows):
 
 if __name__ == "__main__":
     with Pool(WORKERS) as p:
-        rows = p.map(run, list(items()), chunksize=8)
+        jobs = list(items())
+        rows = list(progress(p.imap(run, jobs, chunksize=8), len(jobs), "ws_sequential"))
     with open(f"{E}/ws_sequential.json", "w") as f:
         json.dump(rows, f)
     report(rows)

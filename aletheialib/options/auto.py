@@ -418,7 +418,7 @@ def auto():
         if _lsb_read(source)[1]:
             continue
         r = aletheialib.attacks.jpeg_compatibility(_read_planes(source))
-        if r["verdict"] != "no-jpeg":
+        if r["verdict"] not in ("no-jpeg", "synthetic"):
             compat_lines.append(f"  {os.path.basename(source)}: {jpeg_compatibility_message(r)}")
     if compat_lines:
         print("JPEG compatibility (images that come from a JPEG):")
@@ -449,6 +449,24 @@ def auto():
         print("\n".join(qim_lines))
     else:
         print("Robust steganography (QIM): none")
+
+    # Synthetic images: photographs get no verdict and are not listed
+    from aletheialib.options.structural import synthetic_read
+    synthetic_lines = []
+    for f in files + gray_files:
+        source = nn.source_path(f)
+        I, err = synthetic_read(source)
+        if err:
+            continue
+        r = aletheialib.attacks.synthetic_check(I)
+        if r["verdict"] in ("stego", "cover", "few-flat"):
+            synthetic_lines.append(f"  {os.path.basename(source)}: "
+                                  f"{aletheialib.attacks.synthetic_check_message(r)}")
+    if synthetic_lines:
+        print("LSB matching in synthetic images (graphics, icons, drawings):")
+        print("\n".join(synthetic_lines))
+    elif bitmap_files or gray_bitmaps:
+        print("LSB matching in synthetic images: no synthetic image")
 
     meta_lines = []
     for f in files + gray_files:

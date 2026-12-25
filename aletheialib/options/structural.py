@@ -131,7 +131,10 @@ doc = "\n" \
 "  - jpeg-compatibility: Detect pixels modified after decompressing a JPEG.\n" \
 "\n" \
 "  Robust steganography (quantization index modulation):\n" \
-"  - qim-check:     Detect QIM and similar robust embedding (DCT, wavelet, JPEG).\n"
+"  - qim-check:     Detect QIM and similar robust embedding (DCT, wavelet, JPEG).\n" \
+"\n" \
+"  Synthetic images (graphics, icons, drawings, screenshots):\n" \
+"  - synthetic-check: Detect ±1 changes (LSB matching) in the flat areas.\n"
 
 
 
@@ -364,6 +367,9 @@ def ws_score():
 # {{{ jpeg_compatibility
 def jpeg_compatibility_message(r):
     """ One line describing the result of attacks.jpeg_compatibility() """
+    if r["verdict"] == "synthetic":
+        return ("No verdict: synthetic image (flat colors with sharp edges), where the "
+                "attack gives false positives; use synthetic-check")
     if r["verdict"] == "no-jpeg":
         return "Not applicable: the image does not come from a JPEG"
     if r["verdict"] == "quality-too-high":
@@ -413,6 +419,9 @@ def jpeg_compatibility():
 def qim_check_message(r, jpeg_file=False):
     """ One line describing the result of attacks.qim_check() or
         attacks.qim_check_jpeg() """
+    if r["verdict"] == "synthetic":
+        return ("No verdict: synthetic image (flat colors with sharp edges), where the "
+                "attack gives false positives; use synthetic-check")
     if jpeg_file:
         if r["verdict"] == "stego":
             n = len(r["positions"])
@@ -474,5 +483,49 @@ def qim_check():
             print(prefix+qim_check_message(aletheialib.attacks.qim_check_jpeg(f), True))
         else:
             print(prefix+qim_check_message(aletheialib.attacks.qim_check(_read_planes(f))))
+    sys.exit(0)
+# }}}
+
+
+# {{{ synthetic_check
+def synthetic_read(path):
+    """ The image for synthetic_check(), or an error. Palette images are
+        converted to RGB (RGBA if they have transparency): a ±1 change of
+        the colors is what is looked for, not a message in the indices """
+    if aletheialib.utils.is_palette_image(path):
+        im = Image.open(path)
+        im = im.convert("RGBA" if im.mode == "PA" or "transparency" in im.info else "RGB")
+        return np.asarray(im), None
+    if not aletheialib.utils.is_valid_image(path):
+        return None, "not a valid image"
+    if aletheialib.utils.is_jpeg_file(path):
+        return None, ("a JPEG file does not keep ±1 changes in the pixels (for an "
+                      "image that comes from a JPEG, use jpeg-compatibility)")
+    return np.asarray(imread(path)), None
+
+def synthetic_check():
+    if len(sys.argv) != 3:
+        print(sys.argv[0], "synthetic-check <image|dir>\n")
+        print("     For synthetic images (graphics, icons, drawings, diagrams, screenshots):")
+        print("     finds the ±1 changes of LSB matching in the areas of a flat color.")
+        print("     Photographs and other natural images get no verdict.")
+        print("")
+        sys.exit(0)
+    path = sys.argv[2]
+    if os.path.isdir(path):
+        files = sorted(glob.glob(os.path.join(path, '*.*')))
+    elif os.path.isfile(path):
+        files = [path]
+    else:
+        print("Please, provide a valid image or directory!\n")
+        sys.exit(1)
+    for f in files:
+        prefix = os.path.basename(f)+": " if len(files) > 1 else ""
+        I, err = synthetic_read(f)
+        if err:
+            print(prefix+"Not checked: "+err)
+            continue
+        r = aletheialib.attacks.synthetic_check(I)
+        print(prefix+aletheialib.attacks.synthetic_check_message(r))
     sys.exit(0)
 # }}}

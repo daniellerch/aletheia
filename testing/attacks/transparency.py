@@ -1,18 +1,22 @@
 """Data hidden in the transparent pixels and in the alpha channel:
-transparency-check (attacks.transparency_check) on the RGBA and gray+alpha PNG
-images of SYSTEM_IMAGES with transparent pixels, and on the same images with
+transparency-check (attacks.transparency_check) on OpenMoji 17.0.0 (OPENMOJI_DIR,
+the 618x618 color and black PNG releases) and Noto Emoji v2.051 (NOTO_DIR,
+the 512x512 PNG images in png/512), and on the same images with
 a message embedded in the color of the transparent pixels or in the alpha
 channel. Also the LSB replacement verdict (WS and AUMP) with and without the
 transparent pixels. The stegos are made in memory with fixed seeds.
 
-    SYSTEM_IMAGES=/usr/share python3 transparency.py         # transparency.csv
+    OPENMOJI_DIR=/path/openmoji NOTO_DIR=/path/noto-emoji python3 transparency.py
     python3 transparency.py table                            # tables of README-ATTACKS.md
 
-Images: PNG with an alpha channel, at least 128x128 pixels and some fully
-transparent pixel; repeated images (same pixels) are counted once.
+Images: with an alpha channel, at least 128x128 pixels and some fully
+transparent pixel; repeated images (same pixels) are counted once. The
+OpenMoji releases are palette PNG with a transparent index: they are
+converted to RGBA (the same pixels), the format in which a message is hidden
+in the transparent pixels.
 """
 from common import *
-import subprocess, zlib
+import zlib
 from multiprocessing import Pool
 from PIL import Image
 from aletheialib import attacks
@@ -82,17 +86,24 @@ CONDS = {
     "RGB-lsbr-040": lambda A, r: _rgb_lsbr(A, r),
 }
 
+OPENMOJI_DIR = os.environ.get("OPENMOJI_DIR", "openmoji")
+NOTO_DIR = os.environ.get("NOTO_DIR", "noto-emoji")
+SETS = ["openmoji-color", "openmoji-black", "noto"]
+
 def covers():
-    root = os.environ.get("SYSTEM_IMAGES")
-    if not root:
-        sys.exit("SYSTEM_IMAGES is not set")
-    files = sorted(f for f in subprocess.run(["find", root, "-type", "f", "-iname", "*.png"],
-                   capture_output=True, text=True).stdout.split("\n") if f)
-    return files
+    L = [(f"openmoji-{v}", f) for v in ("color", "black")
+         for f in sorted(glob.glob(os.path.join(OPENMOJI_DIR, v, "*.png")))]
+    L += [("noto", f) for f in sorted(glob.glob(os.path.join(NOTO_DIR, "png", "512", "*.png")))]
+    for s in SETS:
+        if not any(x == s for x, _ in L):
+            sys.exit(f"no images of {s}: check OPENMOJI_DIR and NOTO_DIR")
+    return L
 
 def _load(f):
     try:
         im = Image.open(f)
+        if im.mode == "P" and "transparency" in im.info:
+            im = im.convert("RGBA")
         if im.mode not in ("RGBA", "LA") or im.width*im.height < MIN_PIXELS:
             return None
         A = np.asarray(im).copy()
@@ -109,7 +120,8 @@ def _lsbr(A, masked):
     p, s = attacks.lsbr_estimates(C, mask)
     return attacks.lsbr_decision(p, s)
 
-def job(f):
+def job(a):
+    src, f = a
     A = _load(f)
     if A is None:
         return []
@@ -119,7 +131,7 @@ def job(f):
         rng = np.random.RandomState((zlib.crc32(f.encode()) + i) % 2**31)
         S = fn(A, rng)
         r = attacks.transparency_check(S)
-        row = [f, key, cond, A.shape[1], A.shape[0], r["transparent"], r["color"] is not None,
+        row = [src, f, key, cond, A.shape[1], A.shape[0], r["transparent"], r["color"] is not None,
                round(r["random"]["value"], 4), round(r["noise"]["value"], 4), round(r["alpha"]["value"], 4),
                int(r["random"]["found"]), int(r["noise"]["found"]), int(r["alpha"]["found"]),
                len(r["messages"]), int(r["found"])]
@@ -130,54 +142,66 @@ def job(f):
         rows.append(row)
     return rows
 
-HEADER = ["file", "key", "cond", "width", "height", "transparent", "constant",
+HEADER = ["set", "file", "key", "cond", "width", "height", "transparent", "constant",
           "random", "noise", "alpha", "random_found", "noise_found", "alpha_found",
           "messages", "found", "lsbr_all", "lsbr_masked"]
 
 def run():
     with Pool(WORKERS) as pool:
-        rows = [r for rs in pool.map(job, covers(), chunksize=4) for r in rs]
+        jobs = list(covers())
+        rows = [r for rs in progress(pool.imap(job, jobs, chunksize=4), len(jobs), "transparency") for r in rs]
     seen, out = set(), []
     for r in rows:              # repeated images: the first file
-        if r[2] == "cover":
-            if r[1] in seen:
+        if r[3] == "cover":
+            if (r[0], r[2]) in seen:
                 continue
-            seen.add(r[1])
+            seen.add((r[0], r[2]))
         out.append(r)
-    keep = {r[0] for r in out if r[2] == "cover"}
-    write_csv("transparency.csv", HEADER, [r for r in out if r[0] in keep])
+    keep = {r[1] for r in out if r[3] == "cover"}
+    write_csv("transparency.csv", HEADER, [r for r in out if r[1] in keep])
+
+def _pct(k, n):
+    return f"{100*k/max(n, 1):.1f}%"
 
 def table():
-    rows = read_csv("transparency.csv")
+    allrows = read_csv("transparency.csv")
     conds = list(CONDS)
-    covers_ = [r for r in rows if r["cond"] == "cover"]
-    n = len(covers_)
-    const = sum(r["constant"] == "True" for r in covers_)
-    print(f"\n## Transparent pixels and alpha channel ({n} images, {const} with a constant "
-          f"color in the transparent pixels)")
-    print("| Images | Random bytes | LSB noise (transparent) | LSB noise (alpha) | Text or file | Detected |")
-    print("|---|---|---|---|---|---|")
-    for c in conds:
-        R = [r for r in rows if r["cond"] == c]
-        if not R:
+    for name in SETS + ["all"]:
+        rows = allrows if name == "all" else [r for r in allrows if r["set"] == name]
+        covers_ = [r for r in rows if r["cond"] == "cover"]
+        n = len(covers_)
+        if not n:
             continue
-        cnt = lambda k: sum(int(r[k]) > 0 for r in R)
-        print(f"| {c} | {cnt('random_found')} | {cnt('noise_found')} | {cnt('alpha_found')} | "
-              f"{cnt('messages')} | {cnt('found')}/{len(R)} ({100*cnt('found')/len(R):.1f}%) |")
-    print("\n## Highest statistic in the covers")
-    print("| Statistic | Threshold | Covers: maximum | 99th percentile |\n|---|---|---|---|")
-    for k, th in [("random", attacks.TRANSPARENT_RANDOM), ("noise", attacks.TRANSPARENT_NOISE),
-                  ("alpha", attacks.ALPHA_NOISE)]:
-        v = np.array([float(r[k]) for r in covers_])
-        print(f"| {k} | {th} | {v.max():.3f} | {np.percentile(v, 99):.3f} |")
-    print("\n## LSB replacement (WS and AUMP) with and without the transparent pixels")
-    print("| Images | Hidden data found, all pixels | Hidden data found, without transparent pixels | No verdict (all / without) |")
-    print("|---|---|---|---|")
-    for c in ["cover", "RGB-lsbr-040"]:
-        R = [r for r in rows if r["cond"] == c]
-        s = lambda k, v: sum(r[k] == v for r in R)
-        print(f"| {c} | {s('lsbr_all', 'stego')}/{len(R)} | {s('lsbr_masked', 'stego')}/{len(R)} | "
-              f"{s('lsbr_all', 'unreliable')} / {s('lsbr_masked', 'unreliable')} |")
+        const = sum(r["constant"] == "True" for r in covers_)
+        print(f"\n## Transparent pixels and alpha channel: {name} ({n} images, "
+              f"{_pct(const, n)} with a constant color in the transparent pixels)")
+        print("| Images | Random bytes | LSB noise (transparent) | LSB noise (alpha) | Text or file | Detected |")
+        print("|---|---|---|---|---|---|")
+        for c in conds:
+            R = [r for r in rows if r["cond"] == c]
+            if not R:
+                continue
+            cnt = lambda k: sum(int(r[k]) > 0 for r in R)
+            print(f"| {c} | {_pct(cnt('random_found'), len(R))} | {_pct(cnt('noise_found'), len(R))} | "
+                  f"{_pct(cnt('alpha_found'), len(R))} | {_pct(cnt('messages'), len(R))} | "
+                  f"{_pct(cnt('found'), len(R))} |")
+        print("\n| Statistic | Threshold | Covers: maximum | 99th percentile |\n|---|---|---|---|")
+        for k, th in [("random", attacks.TRANSPARENT_RANDOM), ("noise", attacks.TRANSPARENT_NOISE),
+                      ("alpha", attacks.ALPHA_NOISE)]:
+            v = np.array([float(r[k]) for r in covers_])
+            print(f"| {k} | {th} | {v.max():.3f} | {np.percentile(v, 99):.3f} |")
+        print("\nLSB replacement (WS and AUMP) with and without the transparent pixels")
+        print("| Images | Hidden data found, all pixels | Hidden data found, without transparent pixels | No verdict (all / without) |")
+        print("|---|---|---|---|")
+        for c in ["cover", "RGB-lsbr-040"]:
+            R = [r for r in rows if r["cond"] == c]
+            sc = lambda k, v: sum(r[k] == v for r in R)
+            print(f"| {c} | {_pct(sc('lsbr_all', 'stego'), len(R))} | {_pct(sc('lsbr_masked', 'stego'), len(R))} | "
+                  f"{_pct(sc('lsbr_all', 'unreliable'), len(R))} / {_pct(sc('lsbr_masked', 'unreliable'), len(R))} |")
+    print("\n## Covers with hidden data found")
+    for r in allrows:
+        if r["cond"] == "cover" and int(r["found"]):
+            print(f"| {r['set']} | {r['file']} | random {r['random']} noise {r['noise']} alpha {r['alpha']} messages {r['messages']} |")
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["table"]:

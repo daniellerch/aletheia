@@ -52,15 +52,12 @@ def files_check():
     from aletheialib.attacks import appended_data, metadata_findings
     sets = {"ALASKA2": sorted(glob.glob(f"{E}/alaska/cover/*.jpg")),
             "DIV2K": sorted(glob.glob(f"{E}/div2k/cover/*.png"))}
-    extra = os.environ.get("SYSTEM_IMAGES")   # e.g. /usr/share
-    if extra:
-        sets["System"] = subprocess.run(["find", extra, "-type", "f", "(", "-iname", "*.jpg", "-o", "-iname", "*.jpeg",
-                                         "-o", "-iname", "*.png", "-o", "-iname", "*.gif", ")"],
-                                        capture_output=True, text=True).stdout.split("\n")
+    sets.update(public_files({".jpg", ".jpeg", ".png", ".gif"}))
     lines = []
     for name, fs in sets.items():
         n = eof = cam = danger = warn = 0; found = []
-        for f in filter(None, fs):
+        fs = [f for f in fs if f]
+        for f in progress(fs, len(fs), name):
             try:
                 a = appended_data(f); m = metadata_findings(f) or []
             except Exception:
@@ -70,30 +67,33 @@ def files_check():
             if a["size"] > 0:
                 if a["camera"]: cam += 1
                 else: eof += 1; found.append(f"{f}: {a['kind']}")
-            for level, msg in m:
-                if level == "danger": danger += 1
-                else: warn += 1
-                found.append(f"{f}: {msg}")
+            levels = {level for level, msg in m}
+            danger += "danger" in levels
+            warn += bool(levels - {"danger"})
+            found += [f"{f}: {msg}" for level, msg in m]
         lines.append(f"{name}: checked {n}, data after the end {eof}, camera trailers {cam}, "
                      f"metadata hidden data {danger}, suspicious {warn}")
         lines += ["  "+x for x in found]
     open(f"{E}/files.txt", "w").write("\n".join(lines)+"\n")
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["files"]:     # only the data after the end and the metadata
+        files_check()
+        sys.exit()
     from aletheialib.utils import jpeg_quality
     with Pool(WORKERS) as pool:
         jobs = [(ds, c, p) for ds in LSB_SETS for c in sorted(os.listdir(f"{E}/{ds}"))
                 for p in sorted(glob.glob(f"{E}/{ds}/{c}/*.png"))]
-        rows = [r for rs in pool.imap_unordered(structural, jobs, chunksize=4) for r in rs]
+        rows = [r for rs in progress(pool.imap_unordered(structural, jobs, chunksize=4), len(jobs), "structural") for r in rs]
         write_csv("structural.csv", ["dataset","cond","file","channel","spa","rs","ws","aump_stat","aump_payload"], rows)
         jobs = [(c, p) for c in sorted(os.listdir(f"{E}/cal")) for p in sorted(glob.glob(f"{E}/cal/{c}/*.jpg"))]
-        rows = list(pool.imap_unordered(calibration, jobs, chunksize=2))
+        rows = list(progress(pool.imap_unordered(calibration, jobs, chunksize=2), len(jobs), "calibration"))
         write_csv("calibration.csv", ["cond","file","quality","dc_stat","single_beta","single_err","doubles"], rows)
         jobs = []
         for f in sorted(glob.glob(f"{E}/alaska/cover/*.jpg")):
             q1 = jpeg_quality(f, default=None); jobs.append((q1, None, f))
             jobs += [(q1, q2, f"{E}/dc/{q1}_{q2}/{os.path.basename(f)}") for q2 in (75, 80, 90, 95)]
-        rows = list(pool.imap_unordered(double, jobs, chunksize=4))
+        rows = list(progress(pool.imap_unordered(double, jobs, chunksize=4), len(jobs), "double"))
         write_csv("double.csv", ["q1","q2","file","stat","first_est"], rows)
     files_check()
     print("done")

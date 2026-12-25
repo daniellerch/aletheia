@@ -1,6 +1,7 @@
 """Messages written sequentially in the LSBs (lsb-check): false positives on
 the covers and on the random LSB embeddings of the LSB sets and on the
-uncompressed images of SYSTEM_IMAGES, and detection of messages of several
+uncompressed images of the public sets of real files (common.public_files;
+`python3 lsb_messages.py public` measures only those), and detection of messages of several
 kinds written in random layouts. Run after prepare.py."""
 from common import *
 import io, random, base64, zipfile, subprocess, warnings, contextlib
@@ -22,8 +23,12 @@ def found(path):
 
 def false_positives(name, files):
     with Pool(WORKERS) as p:
-        r = [x for x in p.map(found, files, chunksize=16) if x is not None]
-    print(f"| {name} | {len(r)} | {sum(r)} |")
+        r = list(progress(p.imap(found, files, chunksize=16), len(files), name))
+    ok = [x for x in r if x is not None]
+    print(f"| {name} | {len(ok)} | {sum(ok)} |")
+    for f, x in zip(files, r):
+        if x:
+            print(f"  {f}")
 
 def embed(I, layout, payload):
     """ Writes payload from the first pixel in a layout of lsb_messages() """
@@ -83,15 +88,14 @@ def detection(per_set=15):
         print(f"| {k} | {ok[k]}/{tot[k]} | {exact[k]}/{tot[k]} | {prefix[k]-exact[k]}/{tot[k]} |")
 
 if __name__ == "__main__":
+    public = sys.argv[1:] == ["public"]
     print("\n## Messages in the LSBs: false positives")
     print("| Images | Checked | With a message |\n|---|---|---|")
-    for ds in LSB_SETS:
-        for cond in ["cover", "lsbr040", "seq010"]:
-            false_positives(f"{ds} {cond}", sorted(glob.glob(f"{E}/{ds}/{cond}/*")))
-    extra = os.environ.get("SYSTEM_IMAGES")
-    if extra:
-        files = subprocess.run(["find", extra, "-type", "f", "(", "-iname", "*.png", "-o", "-iname", "*.bmp",
-                                "-o", "-iname", "*.tif", "-o", "-iname", "*.tiff", "-o", "-iname", "*.pgm",
-                                "-o", "-iname", "*.ppm", ")"], capture_output=True, text=True).stdout.split("\n")
-        false_positives(f"System ({extra})", [f for f in files if f])
-    detection()
+    if not public:
+        for ds in LSB_SETS:
+            for cond in ["cover", "lsbr040", "seq010"]:
+                false_positives(f"{ds} {cond}", sorted(glob.glob(f"{E}/{ds}/{cond}/*")))
+    for name, files in public_files({".png", ".bmp", ".tif", ".tiff", ".pgm", ".ppm"}).items():
+        false_positives(name, files)
+    if not public:
+        detection()

@@ -5,11 +5,12 @@ models work: the structural attacks to LSB replacement, the calibration
 attack to F5, the double JPEG compression detector, the checks for data
 after the end of the image and in the metadata, the search of messages
 written sequentially in the LSBs, the JPEG compatibility attack, the
-detection of robust steganography (QIM) and the search of data in the
-transparent pixels and in the alpha channel. The trained models are
+detection of robust steganography (QIM), the search of data in the
+transparent pixels and in the alpha channel, and the detection of LSB
+matching in synthetic images. The trained models are
 documented in [README-MODELS](README-MODELS.md).
 
-All the numbers were measured between 2026-12-01 and 2026-12-06 with the code of this
+All the numbers were measured between 2026-12-01 and 2026-12-22 with the code of this
 repository, with the default thresholds of each command, unless stated
 otherwise. They are a reference, not a guarantee: the results depend on the
 images, and on images different from the ones used here they can be better
@@ -27,9 +28,10 @@ Contents:
 8. [JPEG compatibility](#jpeg-compatibility)
 9. [Robust steganography (QIM)](#robust-steganography-qim)
 10. [Transparent pixels and alpha channel](#transparent-pixels-and-alpha-channel)
-11. [Not measured](#not-measured)
-12. [Reproducing the measurements](#reproducing-the-measurements)
-13. [References](#references)
+11. [LSB matching in synthetic images](#lsb-matching-in-synthetic-images)
+12. [Not measured](#not-measured)
+13. [Reproducing the measurements](#reproducing-the-measurements)
+14. [References](#references)
 
 
 ## Image sets
@@ -280,22 +282,45 @@ detected images: 75 to 80, 100%; 75 to 95, 77%; 90 to 95, 76%; 95 to 90,
 
 Commands `eof-check` and `metadata-check` (also run by `auto`).
 
-| Images | Checked | Data after the end | Metadata: hidden data indications | Metadata: suspicious |
-|--------|---------|--------------------|-----------------------------------|----------------------|
-| ALASKA2 (JPEG) | 500 | 0 | 0 | 0 |
-| DIV2K-200 (PNG) | 200 | 0 | 0 | 0 |
-| Images of an Ubuntu system, `/usr/share` (JPEG, PNG, GIF) | 17193 | 0 | 0 | 0 |
+| Images | Checked | Data after the end | Camera data after the end | Metadata: hidden data indications | Metadata: suspicious |
+|--------|---------|--------------------|---------------------------|-----------------------------------|----------------------|
+| ALASKA2 (JPEG) | 500 | 0% | 0% | 0% | 0% |
+| DIV2K-200 (PNG) | 200 | 0% | 0% | 0% | 0% |
+| OpenMoji 17.0.0 [20] (PNG) | 8990 | 0% | 0% | 0% | 0% |
+| Noto Emoji v2.051 [23] (PNG) | 3731 | 0% | 0% | 0% | 0% |
+| FODB [24] (JPEG of 27 phones, originals and shared in 5 social networks) | 23105 | 0% | 3.8% | 0% | 0% |
+| Test images of Pillow 13.0.0 [25] (JPEG, PNG, GIF) | 502 | 0.2% (1) | 0.2% (1) | 0% | 0.4% (2) |
 
-Some data that other programs write is recognized, so that it is not
-reported: the diagrams of draw.io (a whole diagram in an `mxfile` text
-chunk), the `caNv` chunk of 16 bytes of GNOME screenshots (canvas size and
-position), the zeros that pad a text comment (as the Xing encoder writes
-it) and one or two bytes of whitespace or a line ending after the image.
-Before, these gave 9 suspicious images out of 17192 in `/usr/share`. Both commands are exact by construction for the cases they look for (a
-ZIP after the image, or in a comment, is always found), so only their false
-positives are measured. They have not been measured with photographs of
-mobile phones, which add data after the image (MPF, gain maps, motion
-photos) that `eof-check` reports as added by the camera.
+Both commands are exact by construction for the cases they look for (a ZIP
+after the image, or in a comment, is always found), so only their false
+positives are measured. FODB has the photographs of the cameras of 27
+phones, with their metadata, and the same photographs shared in Facebook,
+Instagram, Telegram, Twitter and WhatsApp. The test images of Pillow include
+damaged files on purpose: the data after the end is a JPEG with a broken
+multi-picture header, and the suspicious images are a PNG with three text
+chunks of 2 MB (made to test decompression limits) and a PNG with an unknown
+chunk.
+
+Some data that cameras and other programs write is recognized, so that it
+is not reported:
+
+- After the image: the additional images of a multi-picture file (MPF,
+  gain maps), motion photos declared in the XMP metadata, the Samsung
+  trailer (SEF), the Huawei trailer that ends with its own length and the
+  tag `ctrace`, zero padding, and one or two bytes of whitespace or a line
+  ending.
+- In the metadata: the debug and tuning data that some phone cameras write
+  in APP3 to APP8, by its magic bytes (Motorola `MMIMETA`, LG `stat1S`, and
+  the fixed byte sequences of other cameras), APP segments with at least 80%
+  of zero bytes (Samsung), the diagrams of draw.io (a whole diagram in an
+  `mxfile` text chunk), the `caNv` chunk of 16 bytes of GNOME screenshots
+  (canvas size and position) and the zeros that pad a text comment (as the
+  Xing encoder writes it).
+
+Without the camera data, 33% of the FODB originals (those of 9 of the 27
+phones) gave a suspicious APP segment, and the Huawei P20 lite originals
+gave data after the end. The versions shared in social networks gave
+nothing.
 
 
 ## Messages written sequentially in the LSBs
@@ -319,13 +344,16 @@ without a recognizable header.
 
 | Images | Checked | With a message |
 |--------|---------|----------------|
-| The seven LSB sets: covers | 7000 | 0 |
-| The seven LSB sets: LSBR 0.40 | 7000 | 0 |
-| The seven LSB sets: sequential LSBR 0.10 (random message) | 7000 | 0 |
-| Uncompressed images of an Ubuntu system, `/usr/share` (PNG, BMP, TIFF, PGM, PPM) | 9572 | 0 |
+| The seven LSB sets: covers | 7000 | 0% |
+| The seven LSB sets: LSBR 0.40 | 7000 | 0% |
+| The seven LSB sets: sequential LSBR 0.10 (random message) | 7000 | 0% |
+| Noto Emoji v2.051 [23] (PNG) | 3731 | 0% |
+| Test images of Pillow 13.0.0 [25] (PNG, BMP, TIFF, PGM, PPM) | 438 | 0.2% (1) |
 
-In another 6527 uncompressed images of software repositories the only false
-positive was a synthetic texture used to test the DXT5 decoder of Pillow.
+The test images of Pillow include unusual and damaged files on purpose. Its
+only false positive is a synthetic texture made to test the DXT5 decoder.
+OpenMoji is not in the table: its PNG images use a palette, which
+`lsb-check` does not analyze.
 
 Detection: 15 covers of each LSB set (105) and eight kinds of message, each
 written in a random layout, with no header, a 4-byte big-endian length or a
@@ -472,6 +500,14 @@ other sets that come from a JPEG are two photographs of DIV2K and CLIC
 professional (crops 0507 and ugur-gurcuoglu-98840) that were saved as JPEG
 of quality 71 and edited afterwards: the attack is right that the pixels
 were modified.
+
+Synthetic images (graphics, icons, drawings, screenshots: see
+[LSB matching in synthetic images](#lsb-matching-in-synthetic-images)) get
+no verdict: their blocks of flat colors with straight edges look quantized
+by some table, and the attack took 10.0% of 300 synthetic covers (150 of
+OpenMoji and 150 of Noto Emoji, see that section) as JPEG modified
+afterwards. A synthetic image that does come from a JPEG gets no
+verdict either.
 
 
 ## Robust steganography (QIM)
@@ -683,6 +719,22 @@ the wavelet only partly with quality 95 and 90. The false positives are at
 most 1.9% (BOSSbase, quality 90); the highest score of a cover was 22.7
 (99th percentile: 3.6 with quality 95, 4.9 with 90 and 3.0 with 75).
 
+Synthetic images get no verdict (the same test as `synthetic-check`;
+see [LSB matching in synthetic images](#lsb-matching-in-synthetic-images)).
+The score assumes coefficients with continuous values, as in a photograph,
+where the difference between the grid of the embedding and the shifted one
+is noise of about 1/sqrt(N). In a synthetic image the same edge between the
+same two colors falls at the same position of many blocks, so the
+coefficients take a few values repeated hundreds of times (in the level 2
+LH subband of `sample_images/synthetic/icon_cover.png`, 84% are 0 and two
+values appear 130 times each), and the aligned and the shifted grid see
+different sets of them. Icons are also drawn on a grid of 4 or 8 pixels,
+the grids of the 8x8 DCT and of the Haar wavelet. Without this test,
+`qim-check` reported hidden data in 13.0% of 300 synthetic covers (150 of
+OpenMoji and 150 of Noto Emoji, see
+[LSB matching in synthetic images](#lsb-matching-in-synthetic-images)) and
+took 5.3% more as JPEG.
+
 
 ## Transparent pixels and alpha channel
 
@@ -711,6 +763,9 @@ pixels), or extend the colors of the edges outwards.
 - **A text or a file** at the start of the bytes or of the LSBs of the
   transparent pixels, as `lsb-check` does (in the bytes, a text must not
   be as smooth as pixel values: a dark area gives digits and punctuation).
+  A text ends where 8 pixels in a row have the background color (the most
+  common color of the transparent pixels), also when the bytes of that
+  color are printable characters that would continue it.
 
 Tools write the message from the first pixel, so the fractions are computed
 for every prefix in the three scan orders (rows from the top, rows from the
@@ -724,12 +779,17 @@ LSBR column of `auto` and the WS search by prefixes) leave the transparent
 pixels out: their color is usually constant, which biases the estimates,
 and when it is not, it is analyzed by `transparency-check`.
 
-Images: the PNG images of an Ubuntu system (`/usr/share`) with an alpha
-channel, at least 128x128 pixels and some fully transparent pixel, each
-image once (same pixels, counted once): 1798 images, mostly icons, logos
-and screenshots with a transparent border; 1739 with a constant color in
-the transparent pixels and 59 with several colors (the image or the colors
-of the edges). Messages, made in memory with fixed seeds:
+Images: the emoji sets of
+[LSB matching in synthetic images](#lsb-matching-in-synthetic-images),
+OpenMoji 17.0.0 [20] in color (4248 images) and black (2050) and Noto
+Emoji v2.051 [23] (3709), all with an alpha channel and fully transparent
+pixels, each image once (same pixels, counted once). In 99.5% of them the
+transparent pixels have a constant color; in the others (52 Noto Emoji)
+they keep the colors of the edges. The thresholds were chosen beforehand
+with other images (icons, logos and screenshots of a Linux system, some of
+them with the image or noise in the transparent pixels or in the alpha
+channel) and were not changed for these sets. Messages, made in memory with
+fixed seeds:
 
 | Images | Message |
 |--------|---------|
@@ -739,43 +799,164 @@ of the edges). Messages, made in memory with fixed seeds:
 | A-lsbr-010, A-lsbr-040, A-lsbm-040, A-lsbr-256B | LSB replacement or matching in the alpha channel, at random positions (payload 0.10 and 0.40) or from the first pixel (256 bytes) |
 | RGB-lsbr-040 | LSB replacement 0.40 in R, G, B of all the pixels, as an LSB tool that ignores the alpha channel |
 
-| Images | Random bytes | LSB noise (transparent) | LSB noise (alpha) | Text or file | Detected |
-|--------|--------------|-------------------------|-------------------|--------------|----------|
-| Covers | 0 | 0 | 2 | 0 | 2/1798 (0.1%) |
-| T-bytes-all | 1769 | 0 | 2 | 0 | 1769/1798 (98.4%) |
-| T-bytes-256B | 1765 | 0 | 2 | 0 | 1765/1798 (98.2%) |
-| T-text | 0 | 0 | 2 | 1796 | 1796/1798 (99.9%) |
-| T-lsbr-all | 0 | 1762 | 2 | 0 | 1762/1798 (98.0%) |
-| T-lsbr-256B | 0 | 1759 | 2 | 0 | 1759/1798 (97.8%) |
-| T-lsbm-all | 0 | 1762 | 2 | 0 | 1762/1798 (98.0%) |
-| A-lsbr-010 | 0 | 0 | 1797 | 0 | 1797/1798 (99.9%) |
-| A-lsbr-040 | 0 | 0 | 1797 | 0 | 1797/1798 (99.9%) |
-| A-lsbm-040 | 0 | 0 | 1797 | 0 | 1797/1798 (99.9%) |
-| A-lsbr-256B | 0 | 0 | 1764 | 0 | 1764/1798 (98.1%) |
-| RGB-lsbr-040 | 0 | 1765 | 2 | 0 | 1765/1798 (98.2%) |
+Detected, by set:
 
-Highest statistics of the covers: random bytes 0.066 (threshold 0.2), LSB
-noise in the transparent pixels 0.001 (threshold 0.05), alpha 0.089
-(threshold 0.03). The two false positives are icons whose alpha channel has
-real noise (254/255 in the opaque area of one, 252-255 in the other), as
-dithering leaves it: it cannot be told apart from a message, and a higher
-threshold would lose the payload 0.10. Of the images with a message in the
-transparent pixels that are not detected, 26 have fewer than 256
-transparent pixels (too few to analyze); the alpha channel of one image is
-a noise texture, without flat areas. The 34 images with a message from the
-first pixel of the alpha channel that are not detected have a gradient
-there (the shadow of a screenshot, soft edges), not a flat area.
+| Images | OpenMoji color | OpenMoji black | Noto Emoji |
+|--------|----------------|----------------|------------|
+| Covers (false positives) | 0% | 0% | 0% |
+| T-bytes-all, T-bytes-256B | 100% | 100% | 100% |
+| T-text | 100% | 100% | 100% |
+| T-lsbr-all, T-lsbr-256B, T-lsbm-all | 100% | 100% | 100% |
+| A-lsbr-010, A-lsbr-040, A-lsbm-040, A-lsbr-256B | 100% | 100% | 100% |
+| RGB-lsbr-040 | 100% | 100% | 100% |
+
+Each message is found by the test made for it (random bytes, LSB noise in
+the transparent pixels or in the alpha channel, text); RGB-lsbr-040 by the
+LSB noise in the transparent pixels. Highest statistics of the covers:
+random bytes 0.000 (threshold 0.2), LSB noise in the transparent pixels
+0.000 (threshold 0.05), alpha 0.002 (threshold 0.03).
+
+In OpenMoji the color of the transparent pixels is (71, 112, 76), the bytes
+of the characters `GpL`. Without the end at the background color, the text
+went on with `GpLGpLGpL...` up to the end of the bytes read (2048), and
+that long text was rejected because the three characters are repeated too
+much (the rule that keeps the pattern of a flat area from being taken as a
+text): T-text was 0% in both OpenMoji sets. In Noto Emoji the background is
+(0, 0, 0), which is not printable, and the text ends there.
 
 Leaving the transparent pixels out of the LSB replacement verdict (WS and
-AUMP) changes little on these images, because their transparent pixels are
-usually black or white and WS already skips the saturated areas:
+AUMP):
 
-| Images | Hidden data found, all pixels | Hidden data found, without transparent pixels |
-|--------|-------------------------------|-----------------------------------------------|
-| Covers | 6/1798 | 7/1798 |
-| LSBR 0.40 in R, G, B | 1588/1798 | 1587/1798 |
+| Images | Set | Hidden data found, all pixels | Hidden data found, without transparent pixels |
+|--------|-----|-------------------------------|-----------------------------------------------|
+| Covers | OpenMoji color | 0% | 0.1% |
+| Covers | OpenMoji black, Noto Emoji | 0% | 0% |
+| LSBR 0.40 in R, G, B | OpenMoji color | 100% | 91.5% |
+| LSBR 0.40 in R, G, B | OpenMoji black | 100% | 0% |
+| LSBR 0.40 in R, G, B | Noto Emoji | 99.9% | 99.9% |
+
+The transparent pixels of these sets have a constant color, which LSB
+replacement turns into noise that WS sees at once. Without them, the black
+OpenMoji keep only opaque pixels at 0 (and 1 after the change), a
+saturated area that WS leaves out. In all of them the message is found by
+the LSB noise in the transparent pixels, and in the black and color
+OpenMoji also by `synthetic-check`.
 
 The examples of `sample_images/transparency` show each case.
+
+
+## LSB matching in synthetic images
+
+Command `synthetic-check` (also run by `auto`). LSB matching changes pixels
+by ±1 at random, which in a photograph hides in the noise of the camera.
+Synthetic images (graphics, icons, drawings, diagrams, screenshots) have
+areas of exactly one color instead, and a ±1 change leaves there isolated
+pixels that no rendering makes. The attack has two steps.
+
+**Gate: is the image synthetic?** It must give the same decision for a
+cover and its stego (even LSB matching 1.00), so it only uses measures that
+a ±1 change barely moves. Only the fully opaque pixels are used, at least
+128x128 of them.
+
+- Strong steps: 50 or more differences of 40 or more (in some channel)
+  between two neighbors, in rows and columns. Without them there is no
+  content.
+- Flat colors: 90% of the pixels in the 16 cubes of colors at distance ±1
+  (4 intervals of 3 levels in gray) that cover most of them, chosen one
+  after the other, and two of those cubes with 1% of the pixels or more
+  at least 40 levels apart. A dark or a smooth photograph (night, sky) has
+  its colors in a few cubes too, but close together.
+- Or sharp steps: 10% of the strong steps have flat pixels (difference 2
+  or less) at both sides.
+- Or a single color: 99% of the opaque pixels in the main cube of colors
+  at distance ±1, and 50 or more strong steps in the alpha channel. A
+  drawing of one color with its shape only in the alpha channel (a
+  silhouette, a black emoji) has no steps in the color; no photograph has
+  all its pixels of one color, and without an alpha channel there is no
+  shape.
+
+Exact flat areas and the structure of the noise are not used here, because
+LSB matching changes them.
+
+**±1 changes**, in each channel, in the flat areas (5x5 windows of opaque
+pixels with a range of 4 or less):
+
+- Isolated: pixels at ±1 from a 3x3 ring of exactly one value. Threshold
+  1.2% of the flat pixels. The strongest measure with low payloads.
+- Extrema: strict local extrema with a 3x3 range of 2 or more (a +1 next
+  to a -1), which rounding and dithering do not make. Threshold 2.5%.
+- Saturated: in an area at 255, LSB matching can only go to 254 (and at 0,
+  only to 1), so isolated pixels and extrema do not appear there. In 5x5
+  windows with both 254 and 255 (or 0 and 1), the pixels at 254 (or 1)
+  with at most one 4-neighbor at the same value (scattered, not an area of
+  that color). Threshold 3%.
+
+The channel and measure most above its threshold give the result, so a
+message in a single channel is found too. Palette images are converted to
+RGB (or RGBA): the colors are analyzed, not the indices. JPEG files are not
+analyzed. `qim-check` and `jpeg-compatibility` give no verdict on the
+images that pass the gate (see their sections).
+
+Images: two public emoji sets, OpenMoji 17.0.0 [20] (the 618x618 PNG
+releases in color, 4237 images, and black, 2019) and Noto Emoji v2.051 [23]
+(the 512x512 PNG of `png/512`, 3704 images with at least 128x128 opaque
+pixels); and as photographs, the covers of the seven LSB sets (6999). Each
+image is used once (same pixels, counted once). The thresholds were chosen
+beforehand with other synthetic images (icons, logos, screenshots and
+diagrams of a Linux system) and were not changed for these sets. Stegos
+made in memory with fixed seeds: LSB matching in all the channels (payload
+as in the other sections), LSB matching 0.10 in the blue channel only, and,
+on 150 images of each emoji set chosen at random, HILL [21] and S-UNIWARD
+[22] simulated in each channel with the optimal change probabilities
+(payload in bits per value of each channel; the transparent pixels are not
+changed).
+
+Images taken as synthetic:
+
+| Set | Covers | LSB matching 1.00 |
+|-----|--------|-------------------|
+| OpenMoji color | 99.8% | 99.7% |
+| OpenMoji black | 100% | 100% |
+| Noto Emoji | 61.4% | 55.3% |
+| Photographs (seven LSB sets) | 0% | 0% |
+
+Hidden data found, of the images taken as synthetic:
+
+| Images | OpenMoji color | OpenMoji black | Noto Emoji |
+|--------|----------------|----------------|------------|
+| Covers (false positives) | 0% | 0% | 0% |
+| LSB matching 0.05 to 1.00 | 100% | 100% | 100% |
+| LSB matching 0.10, blue channel only | 100% | 100% | 100% |
+
+Adaptive embedding, 150 images of each set:
+
+| Payload | 0.05 | 0.10 | 0.20 | 0.40 |
+|---------|------|------|------|------|
+| HILL, OpenMoji color | 36.0% | 78.7% | 94.7% | 98.0% |
+| HILL, Noto Emoji | 5.4% | 13.3% | 37.3% | 88.4% |
+| S-UNIWARD, OpenMoji color | 78.7% | 98.7% | 100% | 100% |
+| S-UNIWARD, Noto Emoji | 9.4% | 24.3% | 55.2% | 99.3% |
+
+HILL and S-UNIWARD put the changes at the edges, but their costs spread to
+the flat areas next to them (HILL averages the cost over 15x15 pixels), and
+there the isolated pixels still show; with low payloads few changes reach
+them. Detection is lower in Noto Emoji, whose drawings
+have more gradients and shading than OpenMoji, drawn with flat colors.
+
+The Noto Emoji that are not taken as synthetic have gradients, shading or
+soft shadows over most of the drawing. With LSB matching some more fail the
+gate (61.4% to 55.3% at payload 1.00): they get no verdict, never a wrong
+one. The black OpenMoji have all the opaque pixels at (0, 0, 0) and the
+drawing only in the alpha channel: they are taken as synthetic by the
+single color. Gradients, 3D icons with shading, textures, screenshots with
+photographs or a lot of antialiased text, and images without strong edges
+are not taken as synthetic either; lines of one pixel between areas of many
+different colors are not seen as sharp steps. The saturated measure can
+give false positives with scattered 254 in white areas (dithering or
+rendering noise): none in these sets, a few in the system images used to
+choose the thresholds.
+
+The examples of `sample_images/synthetic` show each case.
 
 
 ## Not measured
@@ -796,34 +977,45 @@ the image sets, `experiments.py` runs the attacks, `analyze.py` prints the
 tables of this page, `lsb_messages.py` those of the messages in the LSBs,
 `ws_sequential.py` those of the sequential messages located by WS and
 `jpeg_compatibility.py` those of the JPEG compatibility attack (the other decoders need jpeglib),
+`synthetic.py` those of LSB matching in synthetic images (`python3 synthetic.py`,
+`python3 synthetic.py photo-attacks` for `qim-check` and `jpeg-compatibility`
+on synthetic images, and `python3 synthetic.py table`; with `OPENMOJI_DIR`,
+the 618x618 color and black PNG releases of OpenMoji in the subdirectories
+`color` and `black`, and `NOTO_DIR`, the Noto Emoji repository at tag
+`v2.051`, of which only `png/512` is read),
 `qim.py` those of robust steganography (`python3 qim.py` measures, also the crops,
 `python3 qim.py recompressed` measures the stegos saved as JPEG,
 `python3 qim.py survival` whether their message survives, and
 `python3 qim.py table` prints the tables; it needs Octave for the JPEG
 files) and `transparency.py` those of the transparent pixels and the alpha
-channel (the same way, with the images of `SYSTEM_IMAGES`). They need BOSSbase 1.01, the first part of the BOWS2
+channel (the same way, with the same OpenMoji and Noto Emoji images). They need BOSSbase 1.01, the first part of the BOWS2
 originals (`bows2-1g.tar.gz`), `DIV2K_valid_HR.zip` and
 `DIV2K_train_HR.zip` (the zip of the training images can also be its
 extracted directory), the CLIC 2020 mobile and professional zips (train and
 valid), the external code of Aletheia (`./aletheia.py download-external`),
 Java and the `v0.3` tag of the repository (`git fetch --tags`), from which
-the ALASKA2 JPEG covers are taken. The ALASKA v2 images are downloaded by
+the ALASKA2 JPEG covers are taken; for the data after the end, the metadata
+and the false positives of `lsb-check`, also the Forchheim Image Database
+(`FODB_DIR`) and the `13.0.0` tag of Pillow (`PILLOW_DIR`, of which only
+`Tests/images` is read; `python3 experiments.py files` and
+`python3 lsb_messages.py public` measure only those). The ALASKA v2 images are downloaded by
 `prepare.py`:
 
 ```bash
 BOSSBASE_DIR=/path/BOSSbase_1.01 BOWS2_TGZ=/path/bows2-1g.tar.gz \
 DIV2K_ZIP=/path/DIV2K_valid_HR.zip DIV2K_TRAIN_ZIP=/path/DIV2K_train_HR.zip \
 CLIC_DIR=/path/CLIC ALASKA_DIR=/path/ALASKA_v2 \
-SYSTEM_IMAGES=/usr/share testing/attacks/run.sh
+OPENMOJI_DIR=/path/openmoji NOTO_DIR=/path/noto-emoji \
+FODB_DIR=/path/FODB PILLOW_DIR=/path/Pillow testing/attacks/run.sh
 ```
 
 The same variables can go in `testing/attacks/local.env`, which `run.sh`
 reads if it exists.
 
 The results are written to `/tmp/aletheia-attacks-eval` (`ATTACKS_EVAL_DIR`).
-With 14 workers (`WORKERS`) it takes about a day. The image selections and
-the random embeddings use fixed seeds, but F5 and the system images depend
-on the machine, so those numbers can change slightly.
+The number of processes is set with `WORKERS`. The image selections and
+the random embeddings use fixed seeds, but F5 depends on the machine, so
+those numbers can change slightly.
 
 
 ## References
@@ -902,3 +1094,25 @@ on the machine, so those numbers can change slightly.
 19. J. J. Eggers, R. Bäuml, R. Tzschoppe and B. Girod. Scalar Costa Scheme
     for Information Embedding. IEEE Transactions on Signal Processing,
     51(4), 2003.
+
+20. OpenMoji: the open-source emoji and icon project. HfG Schwäbisch
+    Gmünd, CC BY-SA 4.0. Images:
+    [OpenMoji 17.0.0](https://github.com/hfg-gmuend/openmoji/releases/tag/17.0.0).
+
+21. B. Li, M. Wang, J. Huang and X. Li. A New Cost Function for Spatial
+    Image Steganography. IEEE International Conference on Image Processing
+    (ICIP), 2014.
+
+22. V. Holub, J. Fridrich and T. Denemark. Universal Distortion Function
+    for Steganography in an Arbitrary Domain. EURASIP Journal on
+    Information Security, 2014(1).
+
+23. Noto Emoji. Google, Apache License 2.0. Images:
+    [Noto Emoji v2.051](https://github.com/googlefonts/noto-emoji/releases/tag/v2.051).
+
+24. B. Hadwiger and C. Riess. The Forchheim Image Database for Camera
+    Identification in the Wild. Multimedia Forensics in the Wild
+    (MMForWild), ICPR Workshops, 2021.
+
+25. Pillow, the Python imaging library. Test images of the repository:
+    [Pillow 13.0.0](https://github.com/python-pillow/Pillow/tree/13.0.0/Tests/images).

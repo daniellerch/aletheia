@@ -86,6 +86,9 @@ def main():
     elif sys.argv[1] == "qim-check":
         options.structural.qim_check()
 
+    elif sys.argv[1] == "synthetic-check":
+        options.structural.synthetic_check()
+
 
     # Calibration attacks
     elif sys.argv[1] == "calibration":

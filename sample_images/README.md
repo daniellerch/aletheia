@@ -20,6 +20,7 @@ test material; their source identifiers are recorded in `manifest.json`.
 | `qim/spatial` | 6 never-compressed PNG covers and 10 stegos of the robust QIM simulators for bitmaps | QIM simulators, `qim-check` |
 | `qim/crop` | the 16 images of `qim/spatial` cropped by a few pixels at the top and at the left | `qim-check` with the grid of the embedding shifted |
 | `qim/jpeg` | 6 JPEG covers and 8 stegos of the robust QIM simulators for JPEG | JPEG QIM simulators, `qim-check` |
+| `synthetic` | 5 synthetic covers (diagram, chart, screenshot, icon, grayscale schematic) and 8 stegos with ±1 changes | `synthetic-check` |
 | `transparency` | 2 RGBA covers with a transparent background and 6 stegos with data in the transparent pixels or in the alpha channel | `transparency-check`, `transparency-extract`, LSB attacks without the transparent pixels |
 
 ## What each image is
@@ -139,6 +140,31 @@ can save the color of the transparent pixels). Made with a fixed seed.
 | `07900_rgb-lsbr.png` | LSB replacement 0.40 in R, G, B of all the pixels, as a tool that ignores the alpha channel | `ws`: hidden data; `transparency-check`: LSB noise in the transparent pixels |
 | `22203_alpha-lsbr.png` | LSB replacement 0.40 in the alpha channel, random positions | `transparency-check`: LSB noise in the alpha channel |
 | `07900_alpha-text.png` | the same text in bit 0 of the alpha channel from the first pixel | `transparency-check`: LSB noise in the alpha channel; `lsb-check`: the text (layout `b1,A,rows,msb`) |
+
+### `synthetic`
+
+Synthetic images drawn for these tests (no third-party artwork): flat colors,
+antialiased shapes and text (drawn at 4x and reduced, as a renderer does),
+512x512. The stegos change pixels by ±1; `synthetic-check` finds them in the
+flat areas. The photographs of the other directories get no verdict.
+
+| File | What it is | Expected result |
+| --- | --- | --- |
+| `diagram_cover.png`, `chart_cover.png`, `screenshot_cover.png`, `gray_cover.png` | a diagram with boxes and arrows, a bar chart, a settings window and a grayscale schematic (RGB; the last one gray) | `synthetic-check`: no hidden data |
+| `icon_cover.png` | an icon with a transparent background (RGBA) | `synthetic-check`: no hidden data (only the opaque pixels are analyzed) |
+| `diagram_lsbm.png` | LSB matching 0.05 (`lsbm-sim`) | `synthetic-check`: hidden data (scattered 254 in the white background) |
+| `chart_lsbm.png`, `gray_lsbm.png` | LSB matching 0.10 (`lsbm-sim`) | `synthetic-check`: hidden data |
+| `screenshot_lsbm-blue.png` | LSB matching 0.10 in the blue channel only | `synthetic-check`: hidden data, channel B |
+| `screenshot_lsbr.png` | LSB replacement 0.10 (`lsbr-sim`, 5% of the values changed) | `synthetic-check`: hidden data (LSB replacement is also a ±1 change); `ws`: hidden data, estimated payload 0.19 (0.00 in the cover) |
+| `icon_lsbm.png` | LSB matching 0.10 in R, G, B of the opaque pixels (alpha unchanged) | `synthetic-check`: hidden data |
+| `diagram_hill.png` | HILL 0.40 (`hill-color-sim`) | `synthetic-check`: hidden data |
+| `chart_uniw.png` | S-UNIWARD 0.40 (`s-uniward-color-sim`) | `synthetic-check`: hidden data |
+
+The stegos are random embeddings: making them again gives different files.
+Adaptive embedding with low payloads (0.05-0.10) is detected much less often
+(README-ATTACKS.md). `qim-check` and `jpeg-compatibility` give no verdict on
+all of them: they are synthetic images, where those attacks give false
+positives.
 
 ### `input`
 

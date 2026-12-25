@@ -170,7 +170,7 @@ def run_survival(n=None):
     with Pool(WORKERS) as pool:
         for ds in RECOMP_SETS:
             jobs = [(ds, f, seeds[ds]+i) for i, f in enumerate(covers(ds)[:n])]
-            rows += [r for res in pool.imap_unordered(survival_one, jobs, chunksize=4) for r in res]
+            rows += [r for res in progress(pool.imap_unordered(survival_one, jobs, chunksize=4), len(jobs), ds) for r in res]
             write_csv("qim_survival.csv", ["set", "image", "cond", "quality", "ber"], rows)
             print(ds, "done", flush=True)
 
@@ -180,7 +180,7 @@ def run_recompressed(n=None):
     with Pool(WORKERS) as pool:
         for ds in RECOMP_SETS:
             jobs = [(ds, f, seeds[ds]+i) for i, f in enumerate(covers(ds)[:n])]
-            rows += [r for res in pool.imap_unordered(recomp_one, jobs, chunksize=2) for r in res]
+            rows += [r for res in progress(pool.imap_unordered(recomp_one, jobs, chunksize=2), len(jobs), ds) for r in res]
             write_csv("qim_recomp.csv", ["set", "image", "cond", "quality", "score", "verdict", "delta"], rows)
             print(ds, "done", flush=True)
 
@@ -216,7 +216,7 @@ def run(sets=None):
     with Pool(WORKERS) as pool:
         for ds in sets or LSB_SETS:
             jobs = [(ds, f, seeds[ds]+i) for i, f in enumerate(covers(ds))]
-            rows += [r for res in pool.imap_unordered(spatial_one, jobs, chunksize=4) for r in res]
+            rows += [r for res in progress(pool.imap_unordered(spatial_one, jobs, chunksize=4), len(jobs), ds) for r in res]
             write_csv("qim.csv", COLUMNS, rows)
             print(ds, "done", flush=True)
         if sets:
@@ -224,7 +224,8 @@ def run(sets=None):
         src, ext, _ = prepare.ALASKA_SOURCES["alaskajpg"]
         jpgs = [f"{ALASKA_DIR}/{src}/{i:05d}{ext}" for i in prepare.alaska_ids()["alaskajpg"]]
         jpgs = [f for f in jpgs if os.path.exists(f)][:1000]
-        jrows = [r for res in pool.imap_unordered(jpeg_one, [(f, 990000+i) for i, f in enumerate(jpgs)], chunksize=4)
+        jobs = [(f, 990000+i) for i, f in enumerate(jpgs)]
+        jrows = [r for res in progress(pool.imap_unordered(jpeg_one, jobs, chunksize=4), len(jobs), "alaska jpeg")
                  for r in res]
     write_csv("qim_jpeg.csv", ["image", "quality", "cond", "score", "verdict", "delta"], jrows)
 

@@ -115,7 +115,8 @@ if __name__ == "__main__":
     if not os.path.isdir(f"{E}/jpegcustom"):
         custom_tables()
     with Pool(WORKERS) as p:
-        rows = p.map(run, list(items()), chunksize=4)
+        jobs = list(items())
+        rows = list(progress(p.imap(run, jobs, chunksize=4), len(jobs), "jpeg_compatibility"))
     with open(f"{E}/jpeg_compatibility.json", "w") as f:
         json.dump(rows, f)
     report(rows)
