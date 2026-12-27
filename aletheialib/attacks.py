@@ -2610,6 +2610,8 @@ SYNTHETIC_SHARP = 0.1            # strong steps with flat pixels at both sides
 SYNTHETIC_SPAN = 40              # with the coverage: two main colors this far apart
 SYNTHETIC_SPAN_MASS = 0.01       # main colors: cubes with 1% of the pixels or more
 SYNTHETIC_SINGLE = 0.99          # one color: pixels in the main ±1 color cube
+SYNTHETIC_FLAT = 0.6             # many flat colors: pixels in flat 5x5 windows
+SYNTHETIC_FLAT_SHARP = 0.03      # with SYNTHETIC_FLAT: sharp steps, antialiased edges
 SYNTHETIC_MIN_FLAT = 2000        # flat (or saturated) pixels of a channel
 SYNTHETIC_THRESHOLDS = {"isolated": 0.012, "extrema": 0.025, "saturated": 0.03}
 
@@ -2718,6 +2720,19 @@ def _synthetic_pm1(x, valid):
             "extrema": extrema/nflat if ok else None,
             "saturated": scattered/nsat if oks else None}
 
+def _synthetic_flat(X, mask):
+    """ Fraction of the opaque pixels (with a 5x5 window of opaque pixels)
+        whose 5x5 window has a range ≤4 in every channel: flat areas, which
+        a ±1 change keeps flat """
+    valid = ndimage.minimum_filter(mask.astype(np.uint8), 5, mode="constant") > 0
+    if not valid.any():
+        return 0.0
+    flat = valid.copy()
+    for c in range(X.shape[2]):
+        x = X[:,:,c]
+        flat &= (ndimage.maximum_filter(x, 5) - ndimage.minimum_filter(x, 5)) <= 4
+    return float(flat.sum() / valid.sum())
+
 def _synthetic_alpha_edges(A):
     """ Strong steps (≥40) of the alpha channel, in rows and columns """
     if A is None:
@@ -2742,6 +2757,13 @@ def _synthetic_gate(X, mask, A=None):
     flat_colors = r["coverage"] >= SYNTHETIC_COVERAGE and r["span"] >= SYNTHETIC_SPAN
     if r["edges"] >= SYNTHETIC_MIN_EDGES and (flat_colors or r["sharp"] >= SYNTHETIC_SHARP):
         return r
+    # Many flat colors with antialiased edges (more colors than the cubes
+    # of the coverage, steps spread over 2 or 3 pixels)
+    if r["edges"] >= SYNTHETIC_MIN_EDGES and r["sharp"] >= SYNTHETIC_FLAT_SHARP \
+            and r["span"] >= SYNTHETIC_SPAN:
+        r["flat"] = _synthetic_flat(X, mask)
+        if r["flat"] >= SYNTHETIC_FLAT:
+            return r
     if A is not None and _synthetic_alpha_edges(A) >= SYNTHETIC_MIN_EDGES \
             and _synthetic_coverage(X, mask, 1)[0] >= SYNTHETIC_SINGLE:
         r["single_color"] = True

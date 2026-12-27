@@ -504,7 +504,7 @@ were modified.
 Synthetic images (graphics, icons, drawings, screenshots: see
 [LSB matching in synthetic images](#lsb-matching-in-synthetic-images)) get
 no verdict: their blocks of flat colors with straight edges look quantized
-by some table, and the attack took 10.0% of 300 synthetic covers (150 of
+by some table, and the attack took 9.0% of 300 synthetic covers (150 of
 OpenMoji and 150 of Noto Emoji, see that section) as JPEG modified
 afterwards. A synthetic image that does come from a JPEG gets no
 verdict either.
@@ -730,10 +730,10 @@ LH subband of `sample_images/synthetic/icon_cover.png`, 84% are 0 and two
 values appear 130 times each), and the aligned and the shifted grid see
 different sets of them. Icons are also drawn on a grid of 4 or 8 pixels,
 the grids of the 8x8 DCT and of the Haar wavelet. Without this test,
-`qim-check` reported hidden data in 13.0% of 300 synthetic covers (150 of
+`qim-check` reported hidden data in 9.7% of 300 synthetic covers (150 of
 OpenMoji and 150 of Noto Emoji, see
 [LSB matching in synthetic images](#lsb-matching-in-synthetic-images)) and
-took 5.3% more as JPEG.
+took 5.0% more as JPEG.
 
 
 ## Transparent pixels and alpha channel
@@ -847,7 +847,9 @@ The examples of `sample_images/transparency` show each case.
 
 ## LSB matching in synthetic images
 
-Command `synthetic-check` (also run by `auto`). LSB matching changes pixels
+Command `synthetic-check` (also run by `auto`, which on a synthetic image
+does not use the models of LSB matching, HILL and S-UNIWARD, trained with
+photographs, and shows '-' in their columns). LSB matching changes pixels
 by ±1 at random, which in a photograph hides in the noise of the camera.
 Synthetic images (graphics, icons, drawings, diagrams, screenshots) have
 areas of exactly one color instead, and a ±1 change leaves there isolated
@@ -868,6 +870,12 @@ a ±1 change barely moves. Only the fully opaque pixels are used, at least
   its colors in a few cubes too, but close together.
 - Or sharp steps: 10% of the strong steps have flat pixels (difference 2
   or less) at both sides.
+- Or many flat colors: 60% of the pixels (with a 5x5 window of opaque
+  pixels) in flat 5x5 windows (range of 4 or less in every channel), two
+  of the main cubes at least 40 levels apart and 3% of the strong steps
+  sharp. Drawings with more colors than the 16 cubes and antialiased edges
+  (the step spread over 2 or 3 pixels), as most Noto Emoji. A ±1 change
+  keeps a flat window flat.
 - Or a single color: 99% of the opaque pixels in the main cube of colors
   at distance ±1, and 50 or more strong steps in the alpha channel. A
   drawing of one color with its shape only in the alpha channel (a
@@ -903,7 +911,13 @@ releases in color, 4237 images, and black, 2019) and Noto Emoji v2.051 [23]
 pixels); and as photographs, the covers of the seven LSB sets (6999). Each
 image is used once (same pixels, counted once). The thresholds were chosen
 beforehand with other synthetic images (icons, logos, screenshots and
-diagrams of a Linux system) and were not changed for these sets. Stegos
+diagrams of a Linux system) and were not changed for these sets, except
+those of the many flat colors, chosen on these Noto Emoji and photographs
+and checked on images not used to choose them: none of 3900 other
+photographs (the 1100 TIFF color images of ALASKA2 [3], the 800 training
+images of DIV2K [2] and 2000 originals of FODB [24]) was taken as
+synthetic, the OpenMoji did not change, and of 2568 images of the Linux
+system, 64 more were taken as synthetic, none with hidden data found. Stegos
 made in memory with fixed seeds: LSB matching in all the channels (payload
 as in the other sections), LSB matching 0.10 in the blue channel only, and,
 on 150 images of each emoji set chosen at random, HILL [21] and S-UNIWARD
@@ -917,7 +931,7 @@ Images taken as synthetic:
 |-----|--------|-------------------|
 | OpenMoji color | 99.8% | 99.7% |
 | OpenMoji black | 100% | 100% |
-| Noto Emoji | 61.4% | 55.3% |
+| Noto Emoji | 95.2% | 93.1% |
 | Photographs (seven LSB sets) | 0% | 0% |
 
 Hidden data found, of the images taken as synthetic:
@@ -925,7 +939,8 @@ Hidden data found, of the images taken as synthetic:
 | Images | OpenMoji color | OpenMoji black | Noto Emoji |
 |--------|----------------|----------------|------------|
 | Covers (false positives) | 0% | 0% | 0% |
-| LSB matching 0.05 to 1.00 | 100% | 100% | 100% |
+| LSB matching 0.05 | 100% | 100% | 99.5% |
+| LSB matching 0.10 to 1.00 | 100% | 100% | 100% |
 | LSB matching 0.10, blue channel only | 100% | 100% | 100% |
 
 Adaptive embedding, 150 images of each set:
@@ -933,20 +948,27 @@ Adaptive embedding, 150 images of each set:
 | Payload | 0.05 | 0.10 | 0.20 | 0.40 |
 |---------|------|------|------|------|
 | HILL, OpenMoji color | 36.0% | 78.7% | 94.7% | 98.0% |
-| HILL, Noto Emoji | 5.4% | 13.3% | 37.3% | 88.4% |
+| HILL, Noto Emoji | 6.0% | 8.7% | 16.0% | 63.8% |
 | S-UNIWARD, OpenMoji color | 78.7% | 98.7% | 100% | 100% |
-| S-UNIWARD, Noto Emoji | 9.4% | 24.3% | 55.2% | 99.3% |
+| S-UNIWARD, Noto Emoji | 7.3% | 13.3% | 37.3% | 95.3% |
 
 HILL and S-UNIWARD put the changes at the edges, but their costs spread to
 the flat areas next to them (HILL averages the cost over 15x15 pixels), and
 there the isolated pixels still show; with low payloads few changes reach
-them. Detection is lower in Noto Emoji, whose drawings
-have more gradients and shading than OpenMoji, drawn with flat colors.
+them. Detection is lower in Noto Emoji: their edges are antialiased over 2
+or 3 pixels and their drawings have more colors, shading and gradients than
+OpenMoji, drawn with flat colors and black outlines, so more changes stay in
+the transitions and fewer reach the flat areas. The sample of 150 is taken
+from the images that pass the gate, which now include the Noto Emoji with
+many flat colors and antialiased edges (61.4% of Noto Emoji passed before
+them): of all the Noto Emoji, more are found than before (HILL 0.40: 63.8%
+of 95.2%, against 88.4% of 61.4%).
 
-The Noto Emoji that are not taken as synthetic have gradients, shading or
-soft shadows over most of the drawing. With LSB matching some more fail the
-gate (61.4% to 55.3% at payload 1.00): they get no verdict, never a wrong
-one. The black OpenMoji have all the opaque pixels at (0, 0, 0) and the
+The Noto Emoji that are not taken as synthetic (4.8%) have gradients,
+shading or soft shadows over most of the drawing. With LSB matching some
+more fail the gate (95.2% to 93.1% at payload 1.00): they get no verdict,
+never a wrong one; at payload 0.05, 0.5% of those taken as synthetic are
+not found. The black OpenMoji have all the opaque pixels at (0, 0, 0) and the
 drawing only in the alpha channel: they are taken as synthetic by the
 single color. Gradients, 3D icons with shading, textures, screenshots with
 photographs or a lot of antialiased text, and images without strong edges

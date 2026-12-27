@@ -290,6 +290,8 @@ def auto():
 
 
     # BITMAP
+    from aletheialib.options.structural import synthetic_read
+    synthetic_rows = []
     if len(bitmap_files)>0:
 
         download_octave_code("S_UNIWARD_COLOR")
@@ -306,6 +308,14 @@ def auto():
                 name = name.ljust(mx, ' ')
  
             source = nn.source_path(bitmap_files[i])
+            # The models are trained with photographs: on a synthetic image
+            # (flat colors with sharp edges) their output means nothing, and
+            # synthetic_check() gives the verdict instead
+            I, err = synthetic_read(source)
+            if not err and aletheialib.attacks.is_synthetic(I):
+                synthetic_rows.append(source)
+                print(name, _lsbr_cell(source, 6), *["-".center(13, ' ')]*3)
+                continue
             lsbm_dci, lsbm_pred = dci_si_method(bitmap_files[i], "lsbm-sim")
             hill_dci, hill_pred = dci_si_method(bitmap_files[i], "hill-color-sim")
             uniw_dci, uniw_pred = dci_si_method(bitmap_files[i], "s-uniward-color-sim")
@@ -451,7 +461,6 @@ def auto():
         print("Robust steganography (QIM): none")
 
     # Synthetic images: photographs get no verdict and are not listed
-    from aletheialib.options.structural import synthetic_read
     synthetic_lines = []
     for f in files + gray_files:
         source = nn.source_path(f)
@@ -490,6 +499,10 @@ def auto():
     if gray_files:
         print("    Grayscale images are only checked with LSBR (uncompressed) or F5 (JPEG),")
         print("    and for data after the end and metadata: the models are for color images.")
+    if synthetic_rows:
+        print("    '-' in LSBM, HILL and UNIWARD: synthetic image (flat colors with sharp")
+        print("    edges); the models are trained with photographs and are not used. See")
+        print("    LSB matching in synthetic images.")
     if bitmap_files or gray_bitmaps:
         print("    To inspect the bit planes of an uncompressed image:")
         print("    ./aletheia.py bit-planes <image> <output-dir>")
