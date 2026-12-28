@@ -10,7 +10,9 @@ F5DIR = os.path.join(ALETHEIA, "aletheia-cache", "F5")
 
 ALASKA_URL = "https://alaska.utt.fr/DATASETS"
 ALASKA_SOURCES = {"alaskagray": ("ALASKA_v2_TIFF_512_GrayScale", ".tif", 0),
-                  "alaskajpg": ("ALASKA_v2_JPG_512_QFvarious_COLOR", ".jpg", 2)}
+                  "alaskajpg": ("ALASKA_v2_JPG_512_QFvarious_COLOR", ".jpg", 2),
+                  # not an LSB set: photographs for synthetic.py validate
+                  "alaskacolor": ("ALASKA_v2_TIFF_512_COLOR", ".tif", 1)}
 CLIC_ZIPS = {"clicmobile": ["mobile_train_2020.zip", "mobile_valid_2020.zip"],
              "clicpro": ["professional_train_2020.zip", "professional_valid_2020.zip"]}
 

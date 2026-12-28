@@ -35,4 +35,5 @@ python3 transparency.py
 python3 transparency.py table | tee -a "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval}/results.txt"
 python3 synthetic.py
 python3 synthetic.py photo-attacks
+python3 synthetic.py validate
 python3 synthetic.py table | tee -a "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval}/results.txt"

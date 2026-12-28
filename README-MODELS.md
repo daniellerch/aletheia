@@ -63,7 +63,7 @@ Notes:
   75, and the model flags any recompressed JPEG, with or without a message.
 - **LSB replacement** is not used by `auto` either: the structural attacks
   (WS confirmed by AUMP) detect it without training and estimate the
-  payload; see [README-ATTACKS](README-ATTACKS.md#structural-attacks-to-lsb-replacement).
+  payload; see [README-ATTACKS](README-ATTACKS.md#structural-attacks-on-lsb-replacement).
 - **F5** has no model of its own: F5 and nsF5 make the same kind of change
   (they reduce the absolute value of nonzero AC coefficients) and the nsF5
   model detects F5; see [below](#f5-detected-with-the-nsf5-model). `auto`
@@ -228,7 +228,7 @@ BOSSbase.
 ## F5 detected with the nsF5 model
 
 Measured on 2026-12-06 with the image sets of the calibration attack in
-[README-ATTACKS](README-ATTACKS.md#calibration-attack-to-f5): 300 ALASKA2
+[README-ATTACKS](README-ATTACKS.md#calibration-attack-on-f5): 300 ALASKA2
 JPEG images from the test part of the training split (not used for
 training) and 200 crops of DIV2K [[18](#references)], with the original
 Java implementation of F5 and the payload in bits per nonzero AC

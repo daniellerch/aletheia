@@ -9,11 +9,21 @@ simulated per channel with the optimal change probabilities.
 
     OPENMOJI_DIR=/path/openmoji NOTO_DIR=/path/noto-emoji python3 synthetic.py
     python3 synthetic.py photo-attacks               # qim-check and jpeg-compatibility
+    python3 synthetic.py validate                    # gate on images not used to choose it
     python3 synthetic.py table                       # tables of README-ATTACKS.md
 
 photo-attacks: qim_check and jpeg_compatibility without their test for
 synthetic images, on the covers of the adaptive sample (synthetic.csv), to
 measure the false positives that test avoids.
+
+validate: synthetic-check on covers not used to choose the thresholds of the
+gate (those of the many flat colors were chosen on Noto Emoji and the covers
+of the LSB sets): photographs that must not be taken as synthetic (1100 TIFF
+color images of ALASKA v2, a selection disjoint from the ALASKA images of
+the LSB sets, downloaded to ALASKA_DIR; the 3851 originals of FODB,
+FODB_DIR) and the PNG images of SYSTEM_IMAGES (icons, logos, screenshots and
+diagrams of a Linux system, for example /usr/share), where the images taken
+as synthetic only by the many flat colors are counted apart.
 
 Images with at least 128x128 opaque pixels; palette images are converted to
 RGB or RGBA, as synthetic-check does; repeated images (same pixels) are
@@ -233,6 +243,53 @@ def photo_attacks():
         out = list(progress(pool.imap(_photo_attacks, files, chunksize=2), len(files), "photo attacks"))
     write_csv("synthetic_photo_attacks.csv", ["file", "qim", "jpeg_compatibility"], out)
 
+SYSTEM_IMAGES = os.environ.get("SYSTEM_IMAGES")
+FODB_DIR = os.environ.get("FODB_DIR")
+
+def _validate(a):
+    src, f = a
+    A = _load(f)
+    if A is None:
+        return None
+    r = attacks.synthetic_check(A)
+    if r["verdict"] in ("too-small", "not-8-bit"):
+        return None
+    # "flat" is only measured when the other ways of the gate fail
+    flat_only = r["verdict"] in ("stego", "cover", "few-flat") and "flat" in r
+    return [src, f, r["verdict"], int(flat_only), r.get("measure", ""), r.get("channel", ""), r.get("value", "")]
+
+def validate():
+    import prepare
+    prepare.download_alaska()
+    L = [("alaska-color", f"{ALASKA_DIR}/ALASKA_v2_TIFF_512_COLOR/{i:05d}.tif")
+         for i in prepare.alaska_ids()["alaskacolor"]]
+    L = [(s, f) for s, f in L if os.path.exists(f)]
+    if FODB_DIR:
+        L += [("fodb", f) for f in sorted(glob.glob(os.path.join(FODB_DIR, "D*", "orig", "*.jpg")))]
+    if SYSTEM_IMAGES:
+        # os.walk does not follow links to directories (a loop never ends)
+        L += [("system", os.path.join(d, n)) for d, _, ns in sorted(os.walk(SYSTEM_IMAGES))
+              for n in sorted(ns) if n.lower().endswith(".png") and os.path.isfile(os.path.join(d, n))]
+    print(f"validate: {len(L)} images", file=sys.stderr, flush=True)
+    with Pool(WORKERS) as pool:
+        rows = [r for r in progress(pool.imap(_validate, L, chunksize=4), len(L), "validate") if r]
+    write_csv("synthetic_validate.csv", ["set", "file", "verdict", "flat_only", "measure", "channel", "value"], rows)
+
+def table_validate():
+    try:
+        rows = read_csv("synthetic_validate.csv")
+    except FileNotFoundError:
+        return
+    print("\n## Images not used to choose the gate (covers)")
+    print("| Set | Images | Synthetic | Only by the many flat colors | Hidden data found |\n|---|---|---|---|---|")
+    for s in dict.fromkeys(r["set"] for r in rows):
+        R = [r for r in rows if r["set"] == s]
+        syn = [r for r in R if r["verdict"] in ("stego", "cover", "few-flat")]
+        flat = [r for r in syn if r["flat_only"] == "1"]
+        print(f"| {s} | {len(R)} | {len(syn)} ({100*len(syn)/max(len(R), 1):.1f}%) | {len(flat)} "
+              f"(hidden data found: {sum(r['verdict'] == 'stego' for r in flat)}) | "
+              f"{sum(r['verdict'] == 'stego' for r in syn)} |")
+
 def table():
     rows = read_csv("synthetic.csv")
     sets = list(dict.fromkeys(r["set"] for r in rows))
@@ -273,11 +330,14 @@ def table():
             R = [r for r in rows if r["set"] == s and r["cond"] == c and r["verdict"] == "stego"]
             cnt = {m: sum(r["measure"] == m for r in R) for m in attacks.SYNTHETIC_THRESHOLDS}
             print(c, cnt)
+    table_validate()
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["table"]:
         table()
     elif sys.argv[1:] == ["photo-attacks"]:
         photo_attacks()
+    elif sys.argv[1:] == ["validate"]:
+        validate()
     else:
         run()

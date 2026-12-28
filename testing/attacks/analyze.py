@@ -50,7 +50,7 @@ def structural():
             print(line)
 
 def calibration():
-    print("\n## Calibration attack to F5 (current rule; without correction in parentheses)")
+    print("\n## Calibration attack on F5 (current rule; without correction in parentheses)")
     by = collections.defaultdict(list)
     for r in read_csv("calibration.csv"):
         by[r["cond"]].append(r)

@@ -1,17 +1,17 @@
 # Attacks: measured performance
 
 This page reports how well the attacks of Aletheia that do not use trained
-models work: the structural attacks to LSB replacement, the calibration
-attack to F5, the double JPEG compression detector, the checks for data
-after the end of the image and in the metadata, the search of messages
+models work: the structural attacks on LSB replacement, the calibration
+attack on F5, the double JPEG compression detector, the checks for data
+after the end of the image and in the metadata, the search for messages
 written sequentially in the LSBs, the JPEG compatibility attack, the
 detection of robust steganography (QIM), the search of data in the
 transparent pixels and in the alpha channel, and the detection of LSB
 matching in synthetic images. The trained models are
 documented in [README-MODELS](README-MODELS.md).
 
-All the numbers were measured between 2026-12-01 and 2026-12-22 with the code of this
-repository, with the default thresholds of each command, unless stated
+All the numbers were measured in December 2026 with the code of this
+repository and the default thresholds of each command, unless stated
 otherwise. They are a reference, not a guarantee: the results depend on the
 images, and on images different from the ones used here they can be better
 or worse.
@@ -19,8 +19,8 @@ or worse.
 Contents:
 
 1. [Image sets](#image-sets)
-2. [Structural attacks to LSB replacement](#structural-attacks-to-lsb-replacement)
-3. [Calibration attack to F5](#calibration-attack-to-f5)
+2. [Structural attacks on LSB replacement](#structural-attacks-on-lsb-replacement)
+3. [Calibration attack on F5](#calibration-attack-on-f5)
 4. [Double JPEG compression](#double-jpeg-compression)
 5. [Data after the end of the image and metadata](#data-after-the-end-of-the-image-and-metadata)
 6. [Messages written sequentially in the LSBs](#messages-written-sequentially-in-the-lsbs)
@@ -36,7 +36,7 @@ Contents:
 
 ## Image sets
 
-Sets for the structural attacks to LSB replacement, 1000 images each, all
+Sets for the structural attacks on LSB replacement, 1000 images each, all
 512x512 and never compressed as JPEG unless stated otherwise:
 
 | Set | Type | Description |
@@ -68,7 +68,7 @@ of covers reported as cover (100 minus FP) and the other columns the
 percentage of images with a message reported as stego (detection).
 
 
-## Structural attacks to LSB replacement
+## Structural attacks on LSB replacement
 
 Commands `spa`, `rs`, `ws` and `aump`. The `auto` command shows the payload
 estimated by WS when the verdict finds hidden data.
@@ -145,8 +145,8 @@ that set.
 
 *Sequential*: the message in the first samples of the image, in raster
 order (R, G, B of each pixel), as tools that hide it from the beginning.
-*Blue*: the message only in the blue channel. The verdict gives no verdict
-on 0.1-1.8% of the covers (counted above as covers).
+*Blue*: the message only in the blue channel. The verdict rule gives no
+verdict on 0.1-1.8% of the covers (counted above as covers).
 
 **On color images a threshold on any channel gives many false positives**,
 up to 42% with SPA and RS and 9% with WS. Natural color photographs, which
@@ -190,7 +190,7 @@ with LSBR 0.05, against 0.037-0.058 of SPA and 0.028-0.100 of RS. AUMP
 underestimates large payloads (median 0.34 for 0.40).
 
 
-## Calibration attack to F5
+## Calibration attack on F5
 
 Command `calibration` [[6](#references)], threshold 0.10 of beta (estimated
 fraction of nonzero AC luminance coefficients modified by F5). The attack estimates and
@@ -223,11 +223,10 @@ of them (without the correction: FP 15.0%, detection 39.5% / 80.9% /
 99.5%).
 
 Without the double compression correction, the covers recompressed with
-quality 80 are reported as F5 in 40.3% of the cases; with it, in 6.0%. A
-variant that applies the correction only when the double compression
-detector (below) is positive was also measured and is worse: 12.3% on those
-covers, since the detector does not see recompression to a lower quality
-(95 to 80, 90 to 80), which the calibration does compensate.
+quality 80 are reported as F5 in 40.3% of the cases; with it, in 6.0%. The
+correction is always applied, not only when the double compression detector
+(below) is positive: that detector does not see recompression to a lower
+quality (95 to 80, 90 to 80), which the calibration does compensate.
 
 ### The F5 signature
 
@@ -240,11 +239,11 @@ reliable way of detecting the F5 tool, but it does not detect nsF5 or
 another implementation of F5, and a user can remove it by rewriting the
 file with another encoder.
 
-### Known problems
+### Limitations
 
 When F5 recompresses with the same quality as the cover, the calibration
-can find a double compression that does not exist and lower beta (see
-TODO, item 25).
+can find a double compression that does not exist and underestimate beta,
+so some of these images are missed.
 
 
 ## Double JPEG compression
@@ -252,9 +251,9 @@ TODO, item 25).
 Command `double-compression`, threshold 0.09. With a single compression,
 the histogram of |coefficient| of each low-frequency DCT mode decreases
 smoothly; a second compression with a different quantization step leaves
-bumps and gaps in it [[4, 5](#references)]. The statistic is the sum of the increases of that histogram
-(|coefficient| 1 to 15) divided by its total, the largest over 8
-low-frequency modes. When it detects a double compression, the first
+bumps and gaps in it [[4, 5](#references)]. The statistic is the sum of the increases of
+that histogram (|coefficient| 1 to 15) divided by its total, the largest
+over 8 low-frequency modes. When it detects a double compression, the first
 quality is estimated with the references of the calibration attack.
 
 500 ALASKA2 covers, single compression, and the same covers compressed again
@@ -286,10 +285,10 @@ Commands `eof-check` and `metadata-check` (also run by `auto`).
 |--------|---------|--------------------|---------------------------|-----------------------------------|----------------------|
 | ALASKA2 (JPEG) | 500 | 0% | 0% | 0% | 0% |
 | DIV2K-200 (PNG) | 200 | 0% | 0% | 0% | 0% |
-| OpenMoji 17.0.0 [20] (PNG) | 8990 | 0% | 0% | 0% | 0% |
-| Noto Emoji v2.051 [23] (PNG) | 3731 | 0% | 0% | 0% | 0% |
-| FODB [24] (JPEG of 27 phones, originals and shared in 5 social networks) | 23105 | 0% | 3.8% | 0% | 0% |
-| Test images of Pillow 13.0.0 [25] (JPEG, PNG, GIF) | 502 | 0.2% (1) | 0.2% (1) | 0% | 0.4% (2) |
+| OpenMoji 17.0.0 [[20](#references)] (PNG) | 8990 | 0% | 0% | 0% | 0% |
+| Noto Emoji v2.051 [[23](#references)] (PNG) | 3731 | 0% | 0% | 0% | 0% |
+| FODB [[24](#references)] (JPEG of 27 phones, originals and shared in 5 social networks) | 23105 | 0% | 3.8% | 0% | 0% |
+| Test images of Pillow 13.0.0 [[25](#references)] (JPEG, PNG, GIF) | 502 | 0.2% (1) | 0.2% (1) | 0% | 0.4% (2) |
 
 Both commands are exact by construction for the cases they look for (a ZIP
 after the image, or in a comment, is always found), so only their false
@@ -347,8 +346,8 @@ without a recognizable header.
 | The seven LSB sets: covers | 7000 | 0% |
 | The seven LSB sets: LSBR 0.40 | 7000 | 0% |
 | The seven LSB sets: sequential LSBR 0.10 (random message) | 7000 | 0% |
-| Noto Emoji v2.051 [23] (PNG) | 3731 | 0% |
-| Test images of Pillow 13.0.0 [25] (PNG, BMP, TIFF, PGM, PPM) | 438 | 0.2% (1) |
+| Noto Emoji v2.051 [[23](#references)] (PNG) | 3731 | 0% |
+| Test images of Pillow 13.0.0 [[25](#references)] (PNG, BMP, TIFF, PGM, PPM) | 438 | 0.2% (1) |
 
 The test images of Pillow include unusual and damaged files on purpose. Its
 only false positive is a synthetic texture made to test the DXT5 decoder.
@@ -384,14 +383,14 @@ Run by `ws` (and `ws-score`) together with the verdict of the whole image,
 and by `auto`. A message written from the first pixel changes the LSBs of a
 prefix of the image and nothing after it, and WS over the whole image
 dilutes it: a message in 1% of the samples gives an estimate of about 0.01.
-The WS terms of each pixel [7, 8] (all its channels, the border predicted by
+The WS terms of each pixel [[7, 8](#references)] (all its channels, the border predicted by
 reflection) are accumulated in the scan orders of the tools (rows from the
 top, rows from the bottom as stored in BMP files, columns), as the WS
-residuals that locate the payload in [16], and for every prefix the WS
+residuals that locate the payload in [[16](#references)], and for every prefix the WS
 estimate of the prefix is compared with that of the rest: a two-sample
 statistic with the standard error of the sums of the WS terms. The prefix
 where it peaks is the length of the message, a change point as in the
-analysis of sequential embedding of [17]. A message is reported when the
+analysis of sequential embedding of [[17](#references)]. A message is reported when the
 statistic reaches 6, the estimate of the prefix is between 0.5 and 1.5 (a
 random message gives about 1, ASCII text about 0.6) and that of the rest is
 within 0.1 of 0 (the statistic assumes independent WS terms, which the bias
@@ -447,9 +446,9 @@ Command `jpeg-compatibility` (also run by `auto`). Many PNG or BMP images
 are decompressed JPEG. Each 8x8 block of their luminance is then exactly
 what the decoder gives for some integer coefficients times the quantization
 table, and a pixel changed after the decompression makes its block
-incompatible with any JPEG [12]. The attack finds the 8x8 grid (the image
+incompatible with any JPEG [[12](#references)]. The attack finds the 8x8 grid (the image
 can be cropped) and the table (a libjpeg table of quality 30 to 100, or one
-estimated frequency by frequency, as cameras use [13]), recompresses each
+estimated frequency by frequency, as cameras use [[13](#references)]), recompresses each
 block and checks whether the decoder gives back exactly the same pixels. The
 integer inverse DCTs of libjpeg (`islow`, the default of libjpeg and
 libjpeg-turbo, and `ifast`) are reproduced exactly and the float one
@@ -458,7 +457,7 @@ luminance computed from the decoded RGB differs from the integer luminance
 of the decoder by at most 0.5, so rounding it gives it back. Blocks with
 clipped pixels (0 or 255) are not used, and when the rounding of a
 coefficient is doubtful the other rounding is also tried. Unlike the
-classifier on block histograms of [14], there is no training: a block is
+classifier on block histograms of [[14](#references)], there is no training: a block is
 compatible or not.
 
 The verdict is "hidden data" from 10 incompatible blocks (20 with the float
@@ -468,7 +467,7 @@ LSB matching, HILL or S-UNIWARD and very short messages, but also an edit
 of the image: the result says that the pixels were modified, not by what.
 With qualities of 93 or more the table has steps of 1 and the rounding of
 the coefficients is ambiguous, so there is no verdict; for qualities 99 and
-100 the reverse JPEG compatibility attack [15] would be needed (not
+100 the reverse JPEG compatibility attack [[15](#references)] would be needed (not
 implemented).
 
 ALASKA2 JPEG decompressed with libjpeg-turbo (the `alaskajpg` LSB set), % of
@@ -495,16 +494,15 @@ Other sets (covers / LSBR 0.05):
 | The 6000 covers of the other LSB sets (never JPEG) | 0.08% | 0.08% | - |
 
 The 58.5% are all the images with a verdict (the rest are of quality 93 or
-more, or 100, whose JPEG history cannot be seen). The five images of the
-other sets that come from a JPEG are two photographs of DIV2K and CLIC
-professional (crops 0507 and ugur-gurcuoglu-98840) that were saved as JPEG
-of quality 71 and edited afterwards: the attack is right that the pixels
-were modified.
+more, whose JPEG history cannot be seen). The five images of the other sets
+reported as coming from a JPEG are crops of two photographs of DIV2K and
+CLIC professional that were saved as JPEG of quality 71 and edited
+afterwards: the attack is right that the pixels were modified.
 
 Synthetic images (graphics, icons, drawings, screenshots: see
 [LSB matching in synthetic images](#lsb-matching-in-synthetic-images)) get
 no verdict: their blocks of flat colors with straight edges look quantized
-by some table, and the attack took 9.0% of 300 synthetic covers (150 of
+by some table, and without this test the attack takes 9.0% of 300 synthetic covers (150 of
 OpenMoji and 150 of Noto Emoji, see that section) as JPEG modified
 afterwards. A synthetic image that does come from a JPEG gets no
 verdict either.
@@ -513,7 +511,7 @@ verdict either.
 ## Robust steganography (QIM)
 
 Command `qim-check`. Robust steganography and watermarking hide the message
-with quantization index modulation (QIM) [18]: each bit moves a transform
+with quantization index modulation (QIM) [[18](#references)]: each bit moves a transform
 coefficient to one of two interleaved lattices, delta*Z for 0 and
 delta*Z + delta/2 for 1, so the message survives changes smaller than
 delta/4. The variants measured are those of the simulators of Aletheia:
@@ -521,9 +519,9 @@ delta/4. The variants measured are those of the simulators of Aletheia:
 | Simulator | Domain | Scheme | Default delta |
 |-----------|--------|--------|---------------|
 | `qim-dct-sim` | 8x8 DCT of the luminance, 15 coefficients with 3 <= u+v <= 5 | Plain QIM | 16 |
-| `qim-dct-dither-sim` | The same | Dither modulation [18]: a secret dither shifts the lattices of each coefficient | 16 |
-| `dc-qim-dct-sim` | The same | Distortion-compensated QIM [18], scalar Costa scheme [19]: dither and only a fraction alpha = 0.7 of the move | 16 |
-| `stdm-dct-sim` | The same | Spread-transform dither modulation [18]: one bit per block, on the projection of its 15 coefficients on a secret direction | 40 |
+| `qim-dct-dither-sim` | The same | Dither modulation [[18](#references)]: a secret dither shifts the lattices of each coefficient | 16 |
+| `dc-qim-dct-sim` | The same | Distortion-compensated QIM [[18](#references)], scalar Costa scheme [[19](#references)]: dither and only a fraction alpha = 0.7 of the move | 16 |
+| `stdm-dct-sim` | The same | Spread-transform dither modulation [[18](#references)]: one bit per block, on the projection of its 15 coefficients on a secret direction | 40 |
 | `qim-dwt-sim` | Haar wavelet of the luminance, level 2, HL and LH | Plain QIM | 16 |
 | `qim-jpeg-sim`, `qim-jpeg-dither-sim`, `dc-qim-jpeg-sim`, `stdm-jpeg-sim` | Quantized luminance coefficients of a JPEG, the same 15 frequencies | The same four schemes | 4 quantization steps (8 for DC-QIM and STDM) |
 
@@ -545,7 +543,8 @@ the score less. The same measure is made in the Haar wavelet (levels 2 and
 message spread over both doubles its coefficients), where the verdict
 requires the lattice to hold away from 0 (coefficients with
 |x| >= 0.75*T), with a threshold of 7: the photographs of some cameras have
-a structure aligned with the grid of the wavelet near 0. The same test away from 0 tells a lattice of plain QIM
+a structure aligned with the grid of the wavelet near 0. The same test away
+from 0 tells a lattice of plain QIM
 (which moves the coefficients to +-T, +-2T...) from the dithered variants,
 which are reported as "changes aligned with the grid". A stego cropped
 after the embedding no longer has its grid at pixel (0, 0), so the grid of
@@ -555,8 +554,7 @@ at every possible origin (64 in the DCT and in level 3 of the wavelet, 16 in
 level 2), against the grids shifted by half a block horizontally,
 vertically and in both directions (the smallest of the three), and each
 domain is measured at the origin found when it gives a higher score than
-the origin (0, 0). Level 1 of the
-wavelet and steps below 6 are not searched (structures of 2 and 4 pixels of
+the origin (0, 0). Level 1 of the wavelet and steps below 6 are not searched (structures of 2 and 4 pixels of
 demosaicking and resizing).
 
 **Images that come from a JPEG.** A decompressed JPEG also has a lattice in
@@ -564,8 +562,8 @@ the 8x8 DCT, the one of its quantization. It is recognized by two lattices
 that the simulators do not make: the one of the DC coefficient and, in
 color, the ones of the chroma Cb and Cr (8x8 grid, or 16x16 for 4:2:0). The
 DC alone is not enough: above quality 95 its step is 1, which the rounding
-to pixels erases. Both lattices are searched in
-the grid of the origin and in the one found, and the grid with the
+to pixels erases. Both lattices are searched in the grid of the origin and
+in the one found, and the grid with the
 stronger traces is used. These images are passed to the [JPEG
 compatibility](#jpeg-compatibility) attack, which detects any change of the
 pixels after the decompression. When that attack finds no JPEG at all in
@@ -623,7 +621,8 @@ of the JPEG compatibility attack, which has no verdict above quality 92. In
 CLIC mobile, photographs of phones that were JPEG, the luminance of the
 covers has no lattice in the DCT and the stegos are detected by `qim-check`
 or by the luminance that fits no JPEG (5.7% of the covers have the lattice
-of the JPEG in the wavelet and are recognized as JPEG without a verdict). The false positives of the other sets are covers
+of the JPEG in the wavelet and are recognized as JPEG without a verdict).
+The false positives of the other sets are covers
 with a structure aligned with an 8x8 grid (the maximum score of the covers
 of BOSSbase was 4.7 and the 99th percentile of the other uncompressed sets
 4.4-6.9, while each of them has a few covers with scores of 16 to 49).
@@ -710,11 +709,8 @@ Plain QIM in the DCT survives the compression with quality 95 and 90 as a
 comb in the quantized coefficients (at 90, only with payload 0.40). With
 quality 75 the lattice is lost: it has a spacing of delta/2 = 8 in DCT
 units and the quantization steps of these frequencies are 7 to 12, so the
-quantized values of a stego look like those of a cover. Searching the
-pattern that a lattice leaves when the ratio between both is not an
-integer (in any phase, or predicted from the quantization table and summed
-over all the frequencies) did not separate stegos from covers either. The
-dithered variants are not detected, as in the JPEG files above, and QIM in
+quantized values of a stego look like those of a cover. The dithered
+variants are not detected, as in the JPEG files above, and QIM in
 the wavelet only partly with quality 95 and 90. The false positives are at
 most 1.9% (BOSSbase, quality 90); the highest score of a cover was 22.7
 (99th percentile: 3.6 with quality 95, 4.9 with 90 and 3.0 with 75).
@@ -725,15 +721,14 @@ The score assumes coefficients with continuous values, as in a photograph,
 where the difference between the grid of the embedding and the shifted one
 is noise of about 1/sqrt(N). In a synthetic image the same edge between the
 same two colors falls at the same position of many blocks, so the
-coefficients take a few values repeated hundreds of times (in the level 2
-LH subband of `sample_images/synthetic/icon_cover.png`, 84% are 0 and two
-values appear 130 times each), and the aligned and the shifted grid see
+coefficients take a few values repeated hundreds of times, and the aligned
+and the shifted grid see
 different sets of them. Icons are also drawn on a grid of 4 or 8 pixels,
 the grids of the 8x8 DCT and of the Haar wavelet. Without this test,
-`qim-check` reported hidden data in 9.7% of 300 synthetic covers (150 of
+`qim-check` would report hidden data in 9.7% of 300 synthetic covers (150 of
 OpenMoji and 150 of Noto Emoji, see
 [LSB matching in synthetic images](#lsb-matching-in-synthetic-images)) and
-took 5.0% more as JPEG.
+take 5.0% more as JPEG.
 
 
 ## Transparent pixels and alpha channel
@@ -781,8 +776,8 @@ and when it is not, it is analyzed by `transparency-check`.
 
 Images: the emoji sets of
 [LSB matching in synthetic images](#lsb-matching-in-synthetic-images),
-OpenMoji 17.0.0 [20] in color (4248 images) and black (2050) and Noto
-Emoji v2.051 [23] (3709), all with an alpha channel and fully transparent
+OpenMoji 17.0.0 [[20](#references)] in color (4248 images) and black (2050) and Noto
+Emoji v2.051 [[23](#references)] (3709), all with an alpha channel and fully transparent
 pixels, each image once (same pixels, counted once). In 99.5% of them the
 transparent pixels have a constant color; in the others (52 Noto Emoji)
 they keep the colors of the edges. The thresholds were chosen beforehand
@@ -815,14 +810,6 @@ the transparent pixels or in the alpha channel, text); RGB-lsbr-040 by the
 LSB noise in the transparent pixels. Highest statistics of the covers:
 random bytes 0.000 (threshold 0.2), LSB noise in the transparent pixels
 0.000 (threshold 0.05), alpha 0.002 (threshold 0.03).
-
-In OpenMoji the color of the transparent pixels is (71, 112, 76), the bytes
-of the characters `GpL`. Without the end at the background color, the text
-went on with `GpLGpLGpL...` up to the end of the bytes read (2048), and
-that long text was rejected because the three characters are repeated too
-much (the rule that keeps the pattern of a flat area from being taken as a
-text): T-text was 0% in both OpenMoji sets. In Noto Emoji the background is
-(0, 0, 0), which is not printable, and the text ends there.
 
 Leaving the transparent pixels out of the LSB replacement verdict (WS and
 AUMP):
@@ -905,23 +892,24 @@ RGB (or RGBA): the colors are analyzed, not the indices. JPEG files are not
 analyzed. `qim-check` and `jpeg-compatibility` give no verdict on the
 images that pass the gate (see their sections).
 
-Images: two public emoji sets, OpenMoji 17.0.0 [20] (the 618x618 PNG
-releases in color, 4237 images, and black, 2019) and Noto Emoji v2.051 [23]
+Images: two public emoji sets, OpenMoji 17.0.0 [[20](#references)] (the 618x618 PNG
+releases in color, 4237 images, and black, 2019) and Noto Emoji v2.051 [[23](#references)]
 (the 512x512 PNG of `png/512`, 3704 images with at least 128x128 opaque
 pixels); and as photographs, the covers of the seven LSB sets (6999). Each
 image is used once (same pixels, counted once). The thresholds were chosen
 beforehand with other synthetic images (icons, logos, screenshots and
 diagrams of a Linux system) and were not changed for these sets, except
-those of the many flat colors, chosen on these Noto Emoji and photographs
-and checked on images not used to choose them: none of 3900 other
-photographs (the 1100 TIFF color images of ALASKA2 [3], the 800 training
-images of DIV2K [2] and 2000 originals of FODB [24]) was taken as
-synthetic, the OpenMoji did not change, and of 2568 images of the Linux
-system, 64 more were taken as synthetic, none with hidden data found. Stegos
-made in memory with fixed seeds: LSB matching in all the channels (payload
+those of the many flat colors, chosen with these Noto Emoji and
+photographs. Those were then checked with images not used to choose them:
+of 4951 other photographs (1100 TIFF color images of ALASKA2 [[3](#references)], not in
+the LSB sets, and the 3851 originals of FODB [[24](#references)]) only one was taken as
+synthetic, and not by the many flat colors; the OpenMoji did not change;
+and of 5035 PNG images of a Linux system, 144 more were taken as
+synthetic, none with hidden data found. Stegos made in memory with fixed
+seeds: LSB matching in all the channels (payload
 as in the other sections), LSB matching 0.10 in the blue channel only, and,
-on 150 images of each emoji set chosen at random, HILL [21] and S-UNIWARD
-[22] simulated in each channel with the optimal change probabilities
+on 150 images of each emoji set chosen at random, HILL [[21](#references)] and S-UNIWARD
+[[22](#references)] simulated in each channel with the optimal change probabilities
 (payload in bits per value of each channel; the transparent pixels are not
 changed).
 
@@ -958,11 +946,8 @@ there the isolated pixels still show; with low payloads few changes reach
 them. Detection is lower in Noto Emoji: their edges are antialiased over 2
 or 3 pixels and their drawings have more colors, shading and gradients than
 OpenMoji, drawn with flat colors and black outlines, so more changes stay in
-the transitions and fewer reach the flat areas. The sample of 150 is taken
-from the images that pass the gate, which now include the Noto Emoji with
-many flat colors and antialiased edges (61.4% of Noto Emoji passed before
-them): of all the Noto Emoji, more are found than before (HILL 0.40: 63.8%
-of 95.2%, against 88.4% of 61.4%).
+the transitions and fewer reach the flat areas. The 150 images are chosen
+among those taken as synthetic.
 
 The Noto Emoji that are not taken as synthetic (4.8%) have gradients,
 shading or soft shadows over most of the drawing. With LSB matching some
@@ -983,8 +968,8 @@ The examples of `sample_images/synthetic` show each case.
 
 ## Not measured
 
-- `triples`: implemented in Octave, slower; not included. It does not
-  leave the transparent pixels out.
+- `triples`: it runs in Octave and is much slower; it does not leave the
+  transparent pixels out.
 - Alpha channels with gradients (shadows, soft edges over large areas): the
   LSB noise is only looked for in the flat areas; WS on the alpha channel
   has not been tried, for lack of images to measure it.
@@ -994,34 +979,49 @@ The examples of `sample_images/synthetic` show each case.
 
 ## Reproducing the measurements
 
-The scripts are in [testing/attacks](testing/attacks): `prepare.py` builds
-the image sets, `experiments.py` runs the attacks, `analyze.py` prints the
-tables of this page, `lsb_messages.py` those of the messages in the LSBs,
-`ws_sequential.py` those of the sequential messages located by WS and
-`jpeg_compatibility.py` those of the JPEG compatibility attack (the other decoders need jpeglib),
-`synthetic.py` those of LSB matching in synthetic images (`python3 synthetic.py`,
-`python3 synthetic.py photo-attacks` for `qim-check` and `jpeg-compatibility`
-on synthetic images, and `python3 synthetic.py table`; with `OPENMOJI_DIR`,
-the 618x618 color and black PNG releases of OpenMoji in the subdirectories
-`color` and `black`, and `NOTO_DIR`, the Noto Emoji repository at tag
-`v2.051`, of which only `png/512` is read),
-`qim.py` those of robust steganography (`python3 qim.py` measures, also the crops,
-`python3 qim.py recompressed` measures the stegos saved as JPEG,
-`python3 qim.py survival` whether their message survives, and
-`python3 qim.py table` prints the tables; it needs Octave for the JPEG
-files) and `transparency.py` those of the transparent pixels and the alpha
-channel (the same way, with the same OpenMoji and Noto Emoji images). They need BOSSbase 1.01, the first part of the BOWS2
-originals (`bows2-1g.tar.gz`), `DIV2K_valid_HR.zip` and
-`DIV2K_train_HR.zip` (the zip of the training images can also be its
-extracted directory), the CLIC 2020 mobile and professional zips (train and
-valid), the external code of Aletheia (`./aletheia.py download-external`),
-Java and the `v0.3` tag of the repository (`git fetch --tags`), from which
-the ALASKA2 JPEG covers are taken; for the data after the end, the metadata
-and the false positives of `lsb-check`, also the Forchheim Image Database
-(`FODB_DIR`) and the `13.0.0` tag of Pillow (`PILLOW_DIR`, of which only
-`Tests/images` is read; `python3 experiments.py files` and
-`python3 lsb_messages.py public` measure only those). The ALASKA v2 images are downloaded by
-`prepare.py`:
+The scripts are in [testing/attacks](testing/attacks), and `run.sh` runs
+all of them:
+
+- `prepare.py` builds the image sets, `experiments.py` runs the attacks and
+  `analyze.py` prints the tables of the structural attacks, F5, double
+  compression, and the data after the end and in the metadata
+  (`python3 experiments.py files` measures only the last ones).
+- `lsb_messages.py`: messages written sequentially in the LSBs
+  (`python3 lsb_messages.py public` measures only the false positives on
+  FODB and Pillow).
+- `ws_sequential.py`: sequential messages located by WS.
+- `jpeg_compatibility.py`: JPEG compatibility (the float and fast integer
+  decoders need jpeglib).
+- `qim.py`: robust steganography. `python3 qim.py` measures the
+  uncompressed images and the crops, `python3 qim.py recompressed` the
+  stegos saved as JPEG, `python3 qim.py survival` whether their message
+  survives, and `python3 qim.py table` prints the tables. The JPEG files
+  need Octave.
+- `transparency.py`: transparent pixels and alpha channel.
+- `synthetic.py`: LSB matching in synthetic images. `python3 synthetic.py`
+  measures the emoji sets and the photographs, `python3 synthetic.py
+  photo-attacks` runs `qim-check` and `jpeg-compatibility` on synthetic
+  images, `python3 synthetic.py validate` checks the gate on the images not
+  used to choose it, and `python3 synthetic.py table` prints the tables.
+
+They need:
+
+- BOSSbase 1.01, the first part of the BOWS2 originals
+  (`bows2-1g.tar.gz`), `DIV2K_valid_HR.zip` and `DIV2K_train_HR.zip` (or
+  its extracted directory), and the CLIC 2020 mobile and professional zips
+  (train and valid). The ALASKA v2 images are downloaded by `prepare.py`.
+- The external code of Aletheia (`./aletheia.py download-external`), Java,
+  and the `v0.3` tag of the repository (`git fetch --tags`), from which the
+  ALASKA2 JPEG covers are taken.
+- For the synthetic images and the transparency: OpenMoji (`OPENMOJI_DIR`,
+  the 618x618 color and black PNG releases in the subdirectories `color`
+  and `black`) and Noto Emoji (`NOTO_DIR`, the repository at tag `v2.051`,
+  of which only `png/512` is read).
+- For the data after the end, the metadata and the false positives of
+  `lsb-check`: the Forchheim Image Database (`FODB_DIR`) and the `13.0.0`
+  tag of Pillow (`PILLOW_DIR`, of which only `Tests/images` is read).
+- For the validation of the synthetic gate: FODB and, optionally, a
+  directory of PNG graphics, icons and screenshots (`SYSTEM_IMAGES`).
 
 ```bash
 BOSSBASE_DIR=/path/BOSSbase_1.01 BOWS2_TGZ=/path/bows2-1g.tar.gz \
