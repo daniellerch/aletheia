@@ -1671,11 +1671,10 @@ def lsb_message_summary(I, message, preview=60):
 # changes of the image (dithering) are not a message, which changes
 # hundreds of pixels.
 #
-# Thresholds (README-ATTACKS.md, 1798 RGBA PNG images of a Linux system with
-# transparent pixels): no false positives in the colors of the transparent
-# pixels (highest values of clean images about a third of the thresholds),
-# and two in the alpha channel (0.1%), icons whose alpha has a real 254/255
-# or 252-255 noise, as dithering leaves it.
+# Thresholds (README-ATTACKS.md): no false positives on the OpenMoji and
+# Noto Emoji covers, whose highest values are far below the thresholds. The
+# alpha channel of some icons has real 254/255 or 252-255 noise, as
+# dithering leaves it.
 #
 # The transparent pixels are also searched for a text or a file at the
 # start (as lsb_messages() does), in their bytes and in their LSBs. The

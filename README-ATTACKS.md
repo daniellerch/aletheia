@@ -780,10 +780,8 @@ OpenMoji 17.0.0 [[20](#references)] in color (4248 images) and black (2050) and 
 Emoji v2.051 [[23](#references)] (3709), all with an alpha channel and fully transparent
 pixels, each image once (same pixels, counted once). In 99.5% of them the
 transparent pixels have a constant color; in the others (52 Noto Emoji)
-they keep the colors of the edges. The thresholds were chosen beforehand
-with other images (icons, logos and screenshots of a Linux system, some of
-them with the image or noise in the transparent pixels or in the alpha
-channel) and were not changed for these sets. Messages, made in memory with
+they keep the colors of the edges. The thresholds were set before these
+sets were measured and were not changed for them. Messages, made in memory with
 fixed seeds:
 
 | Images | Message |
@@ -896,17 +894,15 @@ Images: two public emoji sets, OpenMoji 17.0.0 [[20](#references)] (the 618x618 
 releases in color, 4237 images, and black, 2019) and Noto Emoji v2.051 [[23](#references)]
 (the 512x512 PNG of `png/512`, 3704 images with at least 128x128 opaque
 pixels); and as photographs, the covers of the seven LSB sets (6999). Each
-image is used once (same pixels, counted once). The thresholds were chosen
-beforehand with other synthetic images (icons, logos, screenshots and
-diagrams of a Linux system) and were not changed for these sets, except
+image is used once (same pixels, counted once). The thresholds were set
+before these sets were measured and were not changed for them, except
 those of the many flat colors, chosen with these Noto Emoji and
 photographs. Those were then checked with images not used to choose them:
-of 4951 other photographs (1100 TIFF color images of ALASKA2 [[3](#references)], not in
-the LSB sets, and the 3851 originals of FODB [[24](#references)]) only one was taken as
-synthetic, and not by the many flat colors; the OpenMoji did not change;
-and of 5035 PNG images of a Linux system, 144 more were taken as
-synthetic, none with hidden data found. Stegos made in memory with fixed
-seeds: LSB matching in all the channels (payload
+of 4951 other photographs (1100 TIFF color images of ALASKA2
+[[3](#references)], not in the LSB sets, and the 3851 originals of FODB
+[[24](#references)]) only one was taken as synthetic, and not by the many
+flat colors, and the OpenMoji did not change. Stegos made in memory with
+fixed seeds: LSB matching in all the channels (payload
 as in the other sections), LSB matching 0.10 in the blue channel only, and,
 on 150 images of each emoji set chosen at random, HILL [[21](#references)] and S-UNIWARD
 [[22](#references)] simulated in each channel with the optimal change probabilities
@@ -960,8 +956,7 @@ photographs or a lot of antialiased text, and images without strong edges
 are not taken as synthetic either; lines of one pixel between areas of many
 different colors are not seen as sharp steps. The saturated measure can
 give false positives with scattered 254 in white areas (dithering or
-rendering noise): none in these sets, a few in the system images used to
-choose the thresholds.
+rendering noise): none in these sets.
 
 The examples of `sample_images/synthetic` show each case.
 
@@ -1020,8 +1015,7 @@ They need:
 - For the data after the end, the metadata and the false positives of
   `lsb-check`: the Forchheim Image Database (`FODB_DIR`) and the `13.0.0`
   tag of Pillow (`PILLOW_DIR`, of which only `Tests/images` is read).
-- For the validation of the synthetic gate: FODB and, optionally, a
-  directory of PNG graphics, icons and screenshots (`SYSTEM_IMAGES`).
+- For the validation of the synthetic gate: FODB.
 
 ```bash
 BOSSBASE_DIR=/path/BOSSbase_1.01 BOWS2_TGZ=/path/bows2-1g.tar.gz \

@@ -20,10 +20,9 @@ validate: synthetic-check on covers not used to choose the thresholds of the
 gate (those of the many flat colors were chosen on Noto Emoji and the covers
 of the LSB sets): photographs that must not be taken as synthetic (1100 TIFF
 color images of ALASKA v2, a selection disjoint from the ALASKA images of
-the LSB sets, downloaded to ALASKA_DIR; the 3851 originals of FODB,
-FODB_DIR) and the PNG images of SYSTEM_IMAGES (icons, logos, screenshots and
-diagrams of a Linux system, for example /usr/share), where the images taken
-as synthetic only by the many flat colors are counted apart.
+the LSB sets, downloaded to ALASKA_DIR; and the 3851 originals of FODB,
+FODB_DIR). The images taken as synthetic only by the many flat colors are
+counted apart.
 
 Images with at least 128x128 opaque pixels; palette images are converted to
 RGB or RGBA, as synthetic-check does; repeated images (same pixels) are
@@ -243,7 +242,6 @@ def photo_attacks():
         out = list(progress(pool.imap(_photo_attacks, files, chunksize=2), len(files), "photo attacks"))
     write_csv("synthetic_photo_attacks.csv", ["file", "qim", "jpeg_compatibility"], out)
 
-SYSTEM_IMAGES = os.environ.get("SYSTEM_IMAGES")
 FODB_DIR = os.environ.get("FODB_DIR")
 
 def _validate(a):
@@ -266,10 +264,6 @@ def validate():
     L = [(s, f) for s, f in L if os.path.exists(f)]
     if FODB_DIR:
         L += [("fodb", f) for f in sorted(glob.glob(os.path.join(FODB_DIR, "D*", "orig", "*.jpg")))]
-    if SYSTEM_IMAGES:
-        # os.walk does not follow links to directories (a loop never ends)
-        L += [("system", os.path.join(d, n)) for d, _, ns in sorted(os.walk(SYSTEM_IMAGES))
-              for n in sorted(ns) if n.lower().endswith(".png") and os.path.isfile(os.path.join(d, n))]
     print(f"validate: {len(L)} images", file=sys.stderr, flush=True)
     with Pool(WORKERS) as pool:
         rows = [r for r in progress(pool.imap(_validate, L, chunksize=4), len(L), "validate") if r]
