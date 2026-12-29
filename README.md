@@ -130,6 +130,8 @@ Metadata: nothing suspicious
 	* [Practical attack on LSB replacement: OpenStego and OpenPuff](https://daniellerch.me/stego/aletheia/current/lsbr-attack-en/)
 	* [Detection of robust steganography (QIM)](https://daniellerch.me/stego/aletheia/current/qim-attack-en/)
 	* [Data hidden in the transparent pixels and in the alpha channel](https://daniellerch.me/stego/aletheia/current/transparency-attack-en/)
+	* [LSB matching in synthetic images](https://daniellerch.me/stego/aletheia/current/synthetic-attack-en/)
+	* [Signatures of steganography tools](https://daniellerch.me/stego/aletheia/current/tool-signatures-en/)
    * [Solving Stego-Puzzles with Aletheia](https://daniellerch.me/stego/aletheia/current/stego-puzzles-en/)
    * [Comparison of Image Steganography Tools](https://daniellerch.me/stego/aletheia/current/tool-comparison-en/).
    * [Training models for Aletheia](https://daniellerch.me/stego/aletheia/current/training-en/).

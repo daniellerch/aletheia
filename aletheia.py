@@ -344,6 +344,21 @@ def main():
     elif sys.argv[1] == "transparency-extract":
         options.tools.transparency_extract()
 
+    elif sys.argv[1] == "openstego-check":
+        options.tools.openstego_check()
+
+    elif sys.argv[1] == "openstego-extract":
+        options.tools.openstego_extract()
+
+    elif sys.argv[1] == "silenteye-check":
+        options.tools.silenteye_check()
+
+    elif sys.argv[1] == "silenteye-extract":
+        options.tools.silenteye_extract()
+
+    elif sys.argv[1] == "steghide-check":
+        options.tools.steghide_check()
+
     elif sys.argv[1] == "print-metadata":
         options.tools.print_metadata()
 

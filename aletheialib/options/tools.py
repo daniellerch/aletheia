@@ -20,6 +20,11 @@ doc = "\n" \
 "  - lsb-extract:           Extract a message found by lsb-check.\n" \
 "  - transparency-check:    Detect data hidden in transparent pixels and in the alpha channel.\n" \
 "  - transparency-extract:  Extract the data of the transparent pixels.\n" \
+"  - openstego-check:       Detect OpenStego data (without a password, or with one).\n" \
+"  - openstego-extract:     Extract the message of OpenStego.\n" \
+"  - silenteye-check:       Detect SilentEye data.\n" \
+"  - silenteye-extract:     Extract the message of SilentEye.\n" \
+"  - steghide-check:        Detect Steghide data without the passphrase (slow).\n" \
 "  - print-metadata:        Print Exif metadata.\n" \
 "  - download-external:     Download all the external code (Octave, F5, e4s).\n" \
 
@@ -681,5 +686,174 @@ def download_external():
         print("\n", missing, "resources not downloaded\n")
     else:
         print("\nAll the external resources are downloaded\n")
+    sys.exit(0)
+# }}}
+
+
+# {{{ tool signatures
+def _rgb_read(path):
+    """ The RGB pixels of a lossless image for the tool signatures, or an
+        error """
+    import numpy as np
+    from PIL import Image
+    import aletheialib.utils
+    if not aletheialib.utils.is_valid_image(path):
+        return None, "Please, provide a valid image"
+    if aletheialib.utils.is_jpeg_file(path):
+        return None, "JPEG images are not analyzed: OpenStego and SilentEye write lossless images"
+    return np.asarray(Image.open(path).convert("RGB")), None
+
+def _files(path):
+    import glob
+    if os.path.isdir(path):
+        return sorted(f for f in glob.glob(os.path.join(path, '*.*')) if os.path.isfile(f))
+    if os.path.isfile(path):
+        return [path]
+    print("Please, provide a valid image or directory!\n")
+    sys.exit(1)
+
+def _save(path, data):
+    with open(path, "wb") as f:
+        f.write(data)
+    print(f"Message saved in {path} ({len(data)} bytes)")
+
+def openstego_check():
+    if len(sys.argv) not in (3, 4):
+        print(sys.argv[0], "openstego-check <image|dir> [password]\n")
+        print("     OpenStego (RandomLSB) writes a header that starts with OPENSTEGO at")
+        print("     positions given by the password, or by a fixed seed without a password:")
+        print("     the header proves that OpenStego was used, and without a password the")
+        print("     message can be extracted (openstego-extract). With a password, also")
+        print("     an encrypted message. To search the password: brute-force-openstego.")
+        print("")
+        sys.exit(0)
+    from aletheialib.stego_tools import openstego_check, openstego_summary
+    password = sys.argv[3] if len(sys.argv) == 4 else None
+    files = _files(sys.argv[2])
+    for f in files:
+        prefix = os.path.basename(f)+": " if len(files) > 1 else ""
+        I, err = _rgb_read(f)
+        if err:
+            print(prefix+"Not checked: "+err)
+            continue
+        r = openstego_check(I, password)
+        if r:
+            print(prefix+"Hidden data found: "+openstego_summary(r))
+        else:
+            print(prefix+"No OpenStego data found"+(" with that password" if password else " without a password"))
+    sys.exit(0)
+
+def openstego_extract():
+    if len(sys.argv) not in (4, 5):
+        print(sys.argv[0], "openstego-extract <image> <output-file> [password]\n")
+        print("")
+        sys.exit(0)
+    import gzip
+    from aletheialib.stego_tools import openstego_check, openstego_decrypt
+    password = sys.argv[4] if len(sys.argv) == 5 else None
+    I, err = _rgb_read(sys.argv[2])
+    if err:
+        print(err)
+        sys.exit(1)
+    r = openstego_check(I, password)
+    if not r:
+        print("No OpenStego data found")
+        sys.exit(1)
+    message = r["message"]
+    if r["encrypted"]:
+        if not password:
+            print("The message is encrypted: a password is needed")
+            sys.exit(1)
+        message = openstego_decrypt(r["data"], password, r["algorithm"])
+        if message is not None and r["compressed"]:
+            message = gzip.decompress(message)
+    if message is None:
+        print("The message can not be read")
+        sys.exit(1)
+    _save(sys.argv[3], message)
+    sys.exit(0)
+
+def silenteye_check():
+    if len(sys.argv) != 3:
+        print(sys.argv[0], "silenteye-check <image|dir>\n")
+        print("     SilentEye writes the length of the message at a fixed position and")
+        print("     the message at positions that only depend on that length, without a")
+        print("     key. The message is found when it has the format of SilentEye (also")
+        print("     when it is encrypted: it is compressed after the encryption).")
+        print("")
+        sys.exit(0)
+    from aletheialib.stego_tools import silenteye_check, silenteye_summary
+    files = _files(sys.argv[2])
+    for f in files:
+        prefix = os.path.basename(f)+": " if len(files) > 1 else ""
+        I, err = _rgb_read(f)
+        if err:
+            print(prefix+"Not checked: "+err)
+            continue
+        r = silenteye_check(I)
+        print(prefix+("Hidden data found: "+silenteye_summary(r) if r else "No SilentEye data found"))
+    sys.exit(0)
+
+def silenteye_extract():
+    if len(sys.argv) != 4:
+        print(sys.argv[0], "silenteye-extract <image> <output-file>\n")
+        print("")
+        sys.exit(0)
+    from aletheialib.stego_tools import silenteye_check
+    I, err = _rgb_read(sys.argv[2])
+    if err:
+        print(err)
+        sys.exit(1)
+    r = silenteye_check(I)
+    if not r:
+        print("No SilentEye data found")
+        sys.exit(1)
+    if r["message"] is None:
+        print("The message is encrypted")
+        sys.exit(1)
+    _save(sys.argv[3], r["message"])
+    sys.exit(0)
+
+def steghide_check():
+    if len(sys.argv) not in (3, 4):
+        print(sys.argv[0], "steghide-check <image> [output-file]\n")
+        print("     Steghide (JPEG and BMP) writes a magic number at positions given by")
+        print("     a seed of 32 bits derived from the passphrase. All the 2^32 seeds are")
+        print("     tried, as stegseek does: the header proves that Steghide was used and")
+        print("     gives the size and the encryption; a message that is not encrypted is")
+        print("     saved in output-file. It runs WORKERS processes. The search is")
+        print("     compiled on first use with a C compiler (cc, or CC), and without one")
+        print("     a much slower Python version is used.")
+        print("")
+        sys.exit(0)
+    import time
+    from aletheialib.stego_tools import steghide_samples, steghide_search, steghide_summary, steghide_native_lib
+    path = sys.argv[2]
+    if not os.path.isfile(path):
+        print("Please, provide a valid image")
+        sys.exit(1)
+    samples = steghide_samples(path)
+    if samples is None:
+        print("Not checked: Steghide only uses JPEG and BMP images")
+        sys.exit(0)
+    workers = int(os.environ.get("WORKERS", min(os.cpu_count() or 1, 8)))
+    lib = steghide_native_lib()
+    if lib is None:
+        sys.stderr.write("The C search of the seeds could not be compiled (a C compiler, "
+                         "such as gcc, is needed): using the Python version, which is much slower.\n")
+    t0 = time.time()
+    def progress(done, total):
+        e = time.time() - t0
+        sys.stderr.write(f"Seeds: {done}/{total} parts ({100*done/total:.1f}%), "
+                         f"~{e/done*(total-done)/60:.1f} min left    \r")
+    found = steghide_search(samples, workers, progress, lib)
+    sys.stderr.write("\n")
+    if not found:
+        print("No Steghide data found")
+        sys.exit(0)
+    for r in found:
+        print("Hidden data found: "+steghide_summary(r))
+        if len(sys.argv) == 4 and r.get("message") is not None:
+            _save(sys.argv[3], r["message"])
     sys.exit(0)
 # }}}

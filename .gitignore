@@ -1,3 +1,4 @@
 *.pyc
 *.fea
 testing/attacks/local.env
+aletheia-cache/steghide/

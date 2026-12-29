@@ -22,6 +22,7 @@ test material; their source identifiers are recorded in `manifest.json`.
 | `qim/jpeg` | 6 JPEG covers and 8 stegos of the robust QIM simulators for JPEG | JPEG QIM simulators, `qim-check` |
 | `synthetic` | 5 synthetic covers (diagram, chart, screenshot, icon, grayscale schematic) and 8 stegos with ±1 changes | `synthetic-check` |
 | `transparency` | 2 RGBA covers with a transparent background and 6 stegos with data in the transparent pixels or in the alpha channel | `transparency-check`, `transparency-extract`, LSB attacks without the transparent pixels |
+| `tools` | one stego of each tool whose signature is detected: OpenStego, Steghide, SilentEye, PixelKnot, Invisible Secrets and Camouflage | `openstego-check`, `openstego-extract`, `steghide-check`, `silenteye-check`, `silenteye-extract`, `metadata-check`, `eof-check` |
 
 ## What each image is
 
@@ -225,6 +226,21 @@ commands.
 | `message.txt` | the message hidden in all four |
 | `passwords.txt` | wordlist of three passwords; the right one is `aletheia-test-password` |
 
+### `tools`
+
+The harmless `bruteforce/message.txt` hidden by each tool. The stego of
+OpenStego with a password is the one of `bruteforce` (`openstego-check` with
+the password), which also has a Steghide stego without encryption.
+
+| File | What it is |
+| --- | --- |
+| `openstego.png` | OpenStego 0.8.6 without a password (00124) |
+| `steghide.jpg` | Steghide 0.5.1 with the password `aletheia-test-password` and its default encryption, rijndael-128 cbc (00759) |
+| `silenteye.bmp` | SilentEye, default configuration (00312), made by a transcription of its embedding: SilentEye has no command line |
+| `pixelknot.jpg` | the Java encoder of F5 without a comment, the one of PixelKnot (00420, quality 90) |
+| `invisible-secrets.jpg` | 00604 with a second comment that starts with the length of its data, the format of Invisible Secrets |
+| `camouflage.jpg` | 00604 with data after the end and bytes 2 to 21 at zero, the format of Camouflage |
+
 Examples:
 
 ```bash
@@ -246,6 +262,14 @@ Examples:
 ./aletheia.py transparency-extract sample_images/transparency/07900_transparent-text.png /tmp/aletheia-message.txt
 ./aletheia.py jpeg-compatibility sample_images/input/special/jpeg-decoded-lsb.png
 ./aletheia.py hpf sample_images/input/special/hpf-hidden-text.png /tmp/aletheia-hpf.png 16
+./aletheia.py openstego-check sample_images/tools/openstego.png
+./aletheia.py openstego-extract sample_images/tools/openstego.png /tmp/aletheia-message.txt
+./aletheia.py silenteye-check sample_images/tools/silenteye.bmp
+./aletheia.py metadata-check sample_images/tools
+./aletheia.py eof-check sample_images/tools/camouflage.jpg
+./aletheia.py steghide-check sample_images/tools/steghide.jpg
+./aletheia.py steghide-check sample_images/bruteforce/steghide-password.jpg
+./aletheia.py brute-force-openstego sample_images/bruteforce/openstego-password.png sample_images/bruteforce/passwords.txt
 ./aletheia.py brute-force-steghide sample_images/bruteforce/steghide-password.jpg sample_images/bruteforce/passwords.txt
 ./aletheia.py brute-force-f5 sample_images/bruteforce/f5-password.jpg sample_images/bruteforce/passwords.txt
 ./aletheia.py brute-force-generic 'steghide extract -sf sample_images/bruteforce/steghide-password.jpg -xf /tmp/aletheia-output.txt -p <PASSWORD> -f' sample_images/bruteforce/passwords.txt

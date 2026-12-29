@@ -41,5 +41,16 @@
     "known_fixture_password": "aletheia-test-password",
     "formats": ["F5 JPEG", "Steghide JPEG", "OutGuess JPEG", "OpenStego PNG"],
     "payload": "message.txt"
+  },
+  "tools": {
+    "payload": "bruteforce/message.txt",
+    "files": {
+      "openstego.png": "OpenStego 0.8.6, RandomLSB without a password, cover 00124",
+      "steghide.jpg": "Steghide 0.5.1, password aletheia-test-password, rijndael-128 cbc, cover 00759",
+      "silenteye.bmp": "SilentEye 0.4 default configuration (transcription of ImageBMP::hideData), cover 00312",
+      "pixelknot.jpg": "F5 Java encoder without a comment (as PixelKnot), cover 00420, quality 90",
+      "invisible-secrets.jpg": "cover 00604 with the comment format of Invisible Secrets",
+      "camouflage.jpg": "cover 00604 with the trailer format of Camouflage"
+    }
   }
 }

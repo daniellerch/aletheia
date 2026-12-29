@@ -1094,7 +1094,15 @@ APPENDED_SIGNATURES = [
     (0, b"OggS", "Ogg data"),
 ]
 
+# Camouflage writes its data after the image with bytes 2 to 21 at zero
+# (the test of stegdetect), after two bytes that are not both zero (zero
+# padding, as before the second image of an MPO file, is not Camouflage)
+def _camouflage_trailer(data):
+    return len(data) > 22 and data[:2] != b"\x00\x00" and data[2:22] == bytes(20) and data.count(0) < len(data)
+
 def _appended_kind(data):
+    if _camouflage_trailer(data):
+        return "data of Camouflage"
     for offset, signature, name in APPENDED_SIGNATURES:
         if data[offset:offset+len(signature)] == signature:
             return name
@@ -1276,6 +1284,19 @@ def _text_findings(where, data):
 def _jpeg_metadata_findings(raw):
     findings = []
     segments = _jpeg_app_segments(raw)
+    comments = [p for m, p in segments if m == 0xFE]
+    # Invisible Secrets: the second comment starts with the length of its
+    # data (32 bits, little endian), which fills it or the comments that
+    # follow it (the test of stegdetect)
+    if len(comments) >= 2 and len(comments[1]) >= 4:
+        need = int.from_bytes(comments[1][:4], "little") + 4
+        for c in comments[1:]:
+            need -= len(c)
+            if need <= 0:
+                break
+        if need == 0:
+            findings.append(("danger", "Invisible Secrets signature: JPEG comment with "
+                                       "the length of its own data", comments[1]))
     for marker, payload in segments:
         if marker == 0xFE:
             findings += _text_findings("JPEG comment", payload)
@@ -1290,20 +1311,28 @@ def _jpeg_metadata_findings(raw):
             elif len(payload) > METADATA_LARGE and payload.count(0) < METADATA_ZEROS*len(payload):
                 findings.append(("warn", f"Unknown {name} ({len(payload)} bytes)", payload))
 
-    # Layout of the Java encoder of James R. Weeks (F5, Stegosuite): JFIF 1.00, both
-    # quantization tables in one DQT and the four Huffman tables in one DHT.
-    # libjpeg writes each table in its own segment.
+    # Layout of the Java encoder of James R. Weeks (F5, PixelKnot, Stegosuite):
+    # both quantization tables in one DQT and the four Huffman tables in one
+    # DHT. libjpeg writes each table in its own segment. It writes JFIF 1.00
+    # with its own comment (F5 replaces it by that of gd), and JFIF 1.01
+    # with any other comment: PixelKnot (F5Android) writes none, and then
+    # the file has only APP0, DQT, SOF0 and DHT.
     jfif_100 = any(m == 0xE0 and p[:7] == b"JFIF\x00\x01\x00" for m, p in segments)
+    jfif_101 = any(m == 0xE0 and p[:7] == b"JFIF\x00\x01\x01" for m, p in segments)
     one_dqt = [len(p) for m, p in segments if m == 0xDB] == [130]
     one_dht = [len(p) for m, p in segments if m == 0xC4] == [416]
-    if jfif_100 and one_dqt and one_dht:
-        gd_comment = any(m == 0xFE and p.startswith(_GD_JPEG_COMMENT) for m, p in segments)
+    comments = [p for m, p in segments if m == 0xFE]
+    if one_dqt and one_dht and jfif_100:
+        gd_comment = any(p.startswith(_GD_JPEG_COMMENT) for p in comments)
         if gd_comment:
             findings.append(("danger", "F5 signature: gd-jpeg comment written by the Java "
                                        "encoder of F5, not by gd/libjpeg", None))
         else:
             findings.append(("warn", "Encoded with the Java encoder of James R. Weeks, "
                                      "used by F5 and Stegosuite", None))
+    elif one_dqt and one_dht and jfif_101 and [m for m, p in segments] == [0xE0, 0xDB, 0xC0, 0xC4]:
+        findings.append(("warn", "Encoded with the Java encoder of F5 without a comment, "
+                                 "as PixelKnot (F5 for Android) writes it", None))
     return findings
 
 def _drawio_diagram(text):

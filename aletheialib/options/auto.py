@@ -384,6 +384,27 @@ def auto():
     elif bitmap_files or gray_bitmaps:
         print("Message in the LSBs: none")
 
+    from aletheialib.options.tools import _rgb_read
+    from aletheialib import stego_tools
+    tool_lines = []
+    for f in files + gray_files:
+        source = nn.source_path(f)
+        I, err = _rgb_read(source)
+        if err:
+            continue
+        name = os.path.basename(source)
+        r = stego_tools.openstego_check(I)
+        if r:
+            tool_lines.append(f"  {name}: {stego_tools.openstego_summary(r)}")
+        r = stego_tools.silenteye_check(I)
+        if r:
+            tool_lines.append(f"  {name}: {stego_tools.silenteye_summary(r)}")
+    if tool_lines:
+        print("OpenStego and SilentEye:")
+        print("\n".join(tool_lines))
+    elif bitmap_files or gray_bitmaps:
+        print("OpenStego and SilentEye: none")
+
     from aletheialib.options.tools import _transparency_read
     alpha_lines = []
     alpha_found = False

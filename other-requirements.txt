@@ -2,3 +2,4 @@ liboctave-dev (or octave-dev)
 imagemagick
 steghide
 outguess
+gcc

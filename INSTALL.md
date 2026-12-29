@@ -20,6 +20,8 @@ You can find other dependencies in the other-requirements.txt.
 $ sudo apt-get install liboctave-dev imagemagick steghide outguess
 ```
 
+The command steghide-check compiles a small C program on first use, so it needs a C compiler (gcc). Without it, it uses a much slower Python version.
+
 After that, you can execute Aletheia with:
 
 ```bash

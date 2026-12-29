@@ -161,15 +161,71 @@ def outguess(path, password_file):
 # }}}
 
 # {{{ openstego()
+_OPENSTEGO_IMAGE = None
+
+def _openstego_try(passwords):
+    from aletheialib.stego_tools import openstego_check
+    for p in passwords:
+        pw = p.encode('utf-8', 'surrogateescape').decode('utf-8', 'replace')
+        if openstego_check(_OPENSTEGO_IMAGE, pw, extract=False):
+            return p
+    return None
+
+def _openstego_init(I):
+    global _OPENSTEGO_IMAGE
+    _OPENSTEGO_IMAGE = I
+
 def openstego(path, password_file):
+    """
+    OpenStego (RandomLSB) chooses the positions of the bits with a generator
+    seeded by the password and writes the header OPENSTEGO first, so a
+    password is tested by reading 9 bytes, without running OpenStego.
+    """
 
     if not os.path.isfile(password_file):
         print("ERROR: File not found -", password_file)
         sys.exit(1)
 
-    aletheialib.utils.check_bin("openstego")   
-    command = f"openstego extract -sf {shlex.quote(path)} -p <PASSWORD> -xf <OUTPUT_FILE>"
-    generic(command, password_file, use_filetype=True, continue_searching=False)
+    import numpy as np
+    from PIL import Image
+    from aletheialib.stego_tools import openstego_check, openstego_decrypt
+    import gzip
+
+    I = np.asarray(Image.open(path).convert("RGB"))
+    if openstego_check(I, None, extract=False):
+        print("OpenStego data without a password: use openstego-check")
+        return
+
+    with open(password_file, "r", errors="surrogateescape") as f:
+        passwords = [l.rstrip("\n") for l in f]
+
+    n_proc = cpu_count()
+    print("Using", n_proc, "processes")
+    batch = 2000
+    found = None
+    with ThreadPool(n_proc, initializer=_openstego_init, initargs=(I,)) as pool:
+        chunks = [passwords[i:i+batch] for i in range(0, len(passwords), batch)]
+        for i, r in enumerate(pool.imap(_openstego_try, chunks)):
+            sys.stderr.write("Completed: "+str(round(100*min((i+1)*batch, len(passwords))/max(len(passwords), 1), 2))+'%    \r')
+            if r is not None:
+                found = r
+                pool.terminate()
+                break
+    if found is None:
+        print("\nPassword not found")
+        return
+    shown = found.encode('utf-8', 'surrogateescape').decode('utf-8', 'backslashreplace')
+    print("\nPassword found:", shown)
+    pw = found.encode('utf-8', 'surrogateescape').decode('utf-8', 'replace')
+    r = openstego_check(I, pw)
+    message = r["message"]
+    if r["encrypted"]:
+        message = openstego_decrypt(r["data"], pw, r["algorithm"])
+        if message is not None and r["compressed"]:
+            message = gzip.decompress(message)
+    if message is not None:
+        print(f"Message: {r['name'] or '(no name)'}, {len(message)} bytes; "
+              f"extract it with: openstego-extract {path} <output-file> {shown}")
 
 # }}}
 

@@ -6,8 +6,9 @@ attack on F5, the double JPEG compression detector, the checks for data
 after the end of the image and in the metadata, the search for messages
 written sequentially in the LSBs, the JPEG compatibility attack, the
 detection of robust steganography (QIM), the search of data in the
-transparent pixels and in the alpha channel, and the detection of LSB
-matching in synthetic images. The trained models are
+transparent pixels and in the alpha channel, the detection of LSB
+matching in synthetic images and the signatures of steganography tools.
+The trained models are
 documented in [README-MODELS](README-MODELS.md).
 
 All the numbers were measured in December 2026 with the code of this
@@ -29,9 +30,10 @@ Contents:
 9. [Robust steganography (QIM)](#robust-steganography-qim)
 10. [Transparent pixels and alpha channel](#transparent-pixels-and-alpha-channel)
 11. [LSB matching in synthetic images](#lsb-matching-in-synthetic-images)
-12. [Not measured](#not-measured)
-13. [Reproducing the measurements](#reproducing-the-measurements)
-14. [References](#references)
+12. [Signatures of steganography tools](#signatures-of-steganography-tools)
+13. [Not measured](#not-measured)
+14. [Reproducing the measurements](#reproducing-the-measurements)
+15. [References](#references)
 
 
 ## Image sets
@@ -961,6 +963,99 @@ rendering noise): none in these sets.
 The examples of `sample_images/synthetic` show each case.
 
 
+## Signatures of steganography tools
+
+Some tools write data in a known place and with a known format. When that
+data is there, it proves that the tool was used (it is not a statistical
+estimate), and sometimes it gives the message itself.
+
+- **OpenStego** [[29](#references)] (`openstego-check`, also run by `auto`;
+  `openstego-extract`). Its default algorithm, RandomLSB, writes a header
+  that starts with `OPENSTEGO` in the LSBs of positions chosen by
+  `java.util.Random`, seeded by the password. Without a password the seed is
+  a constant, so the header and the message (which is then not encrypted)
+  are read directly. With a password, a candidate is tested by reading 9
+  bytes: `brute-force-openstego` does it without running OpenStego, and
+  decrypts the message (AES-128 or AES-256) when the password is found.
+- **Steghide** [[27](#references)] (`steghide-check`). Its header (a 24-bit
+  magic number, the version, the encryption and the size) is written at
+  positions given by a 32-bit seed derived from the passphrase. All the
+  2^32 seeds are tried, as stegseek [[28](#references)] does: the header
+  gives the size and the encryption without the passphrase, and a message
+  that is not encrypted is extracted. JPEG and BMP images. The search of
+  the seeds is written in C and compiled on first use; without a C
+  compiler, Aletheia uses a much slower Python version.
+- **SilentEye** [[30](#references)] (`silenteye-check`, also run by `auto`;
+  `silenteye-extract`). It writes the length of the message at a fixed
+  position (by default at 95% of the width and the height) and the message
+  at positions that only depend on that length, without a key. Every
+  configuration of the program is tried (position of the header,
+  distribution, 1 to 6 bits, colors), and the result needs the format of
+  SilentEye: a message compressed by Qt (also an encrypted one, which
+  SilentEye compresses after the encryption) or a text with its format
+  digit.
+- **PixelKnot** [[31](#references)] (`metadata-check`). It uses F5
+  [[32](#references)] with the Java encoder of F5, which writes the
+  quantization and Huffman tables in one segment each, but writes no
+  comment and JFIF 1.01. It is reported as suspicious: the encoder can come
+  from another program.
+- **Invisible Secrets** (`metadata-check`): the second JPEG comment starts
+  with the length of its own data [[26](#references)].
+- **Camouflage** (`eof-check`): data after the end of the image with the
+  bytes 2 to 21 at zero [[26](#references)].
+
+Stegos, a few of each tool, made with the tool when it runs on Linux:
+OpenStego 0.8.6 on 3 covers of the LSB sets (without a password, with a
+binary message, without compression, a message of 140 KB that needs 2 bits
+per channel, and with a password: without encryption, AES-128 and AES-256);
+Steghide 0.5.1 on 3 ALASKA2 JPEG covers and a BMP of a DIV2K cover (AES-128,
+without encryption, without compression and checksum); and the Java encoder
+of F5 without a comment, as PixelKnot uses it, on 3 ALASKA2 JPEG covers.
+SilentEye 0.4 needs Qt and has no command line: its 4 stegos (the default
+configuration, a file with the header at the top, a text without
+compression in 1 bit of the blue channel, and an encrypted message) are made
+by a transcription of its embedding. Invisible Secrets and Camouflage are
+Windows programs: their 2 files each are built with the format above.
+
+| Tool | Images | Found without the password | Found with the password |
+|------|--------|---------------------------|-------------------------|
+| OpenStego, without a password | 4 | 4 | — |
+| OpenStego, with a password | 3 | 0 | 3 |
+| Steghide (with a passphrase) | 5 | 2 of 2 tried (`steghide-check`) | 5 |
+| PixelKnot (F5 encoder without a comment) | 3 | 3 | — |
+| SilentEye | 4 | 4 | — |
+| Invisible Secrets, Camouflage | 4 | 4 | — |
+| Covers | 6 | 0 | 0 |
+
+The messages extracted (OpenStego, also with the password and encrypted;
+Steghide without encryption; SilentEye) are the ones embedded. Without the
+passphrase, `steghide-check` was run on the two stegos encrypted with
+AES-128 (JPEG and BMP): it found the seed of the passphrase and the header
+(size and encryption) in both, and no other seed of the 2^32 gave a valid
+header. On an ALASKA2 cover it found nothing.
+
+False positives on covers of the public sets:
+
+| Checks | Images | Found |
+|--------|--------|-------|
+| `metadata-check` and `eof-check` (PixelKnot, Invisible Secrets, Camouflage): FODB [[24](#references)] | 23106 | 0 |
+| The same: ALASKA2 JPEG | 300 | 0 |
+| The same: test images of Pillow 13.0.0 [[25](#references)] (JPEG, PNG, GIF) | 514 | 0 |
+| `openstego-check` and `silenteye-check`: covers of the seven LSB sets | 7000 | 0 |
+
+The rules leave out cases that look alike: Camouflage needs data before the
+20 zero bytes (an MPO file pads its images with zeros), PixelKnot a file
+with only the segments of the Java encoder (some cameras write their tables
+in the same way, with Exif and other segments), and a text of SilentEye at
+least 4 different characters, none above 40% (the bits of a smooth area can
+give a character repeated).
+
+The signatures of OpenStego with a password and of Steghide prove the tool,
+but the message needs the password when it is encrypted. Messages hidden by
+these tools in other ways (OpenStego with another algorithm, Steghide in
+WAV or AU files, SilentEye in JPEG or WAV) are not looked for.
+
+
 ## Not measured
 
 - `triples`: it runs in Octave and is much slower; it does not leave the
@@ -993,6 +1088,12 @@ all of them:
   survives, and `python3 qim.py table` prints the tables. The JPEG files
   need Octave.
 - `transparency.py`: transparent pixels and alpha channel.
+- `tools.py`: signatures of steganography tools. `python3 tools.py` makes
+  the stegos and checks them (OpenStego needs `OPENSTEGO_JAR`, the
+  `openstego.jar` of its release, and Steghide the `steghide` program),
+  `python3 tools.py steghide-search` tries all the seeds of Steghide,
+  `python3 tools.py false-positives` measures the covers of the public sets,
+  and `python3 tools.py table` prints the tables.
 - `synthetic.py`: LSB matching in synthetic images. `python3 synthetic.py`
   measures the emoji sets and the photographs, `python3 synthetic.py
   photo-attacks` runs `qim-check` and `jpeg-compatibility` on synthetic
@@ -1132,3 +1233,26 @@ those numbers can change slightly.
 
 25. Pillow, the Python imaging library. Test images of the repository:
     [Pillow 13.0.0](https://github.com/python-pillow/Pillow/tree/13.0.0/Tests/images).
+
+26. N. Provos and P. Honeyman. Detecting Steganographic Content on the
+    Internet. Network and Distributed System Security Symposium (NDSS),
+    2002. Software: [stegdetect](https://github.com/abeluck/stegdetect).
+
+27. S. Hetzl and P. Mutzel. A Graph-Theoretic Approach to Steganography.
+    Communications and Multimedia Security (CMS), LNCS 3677, 2005.
+    Software: [Steghide 0.5.1](https://steghide.sourceforge.net/).
+
+28. R. de Jager. Stegseek. Software:
+    [stegseek](https://github.com/RickdeJager/stegseek).
+
+29. S. Vaidya. OpenStego. Software:
+    [OpenStego 0.8.6](https://github.com/syvaidya/openstego/releases/tag/openstego-0.8.6).
+
+30. A. Chorein. SilentEye. Software:
+    [SilentEye](https://github.com/achorein/silenteye).
+
+31. Guardian Project. PixelKnot and F5Android. Software:
+    [PixelKnot](https://github.com/guardianproject/PixelKnot).
+
+32. A. Westfeld. F5 - A Steganographic Algorithm: High Capacity Despite
+    Better Steganalysis. Information Hiding (IH), LNCS 2137, 2001.

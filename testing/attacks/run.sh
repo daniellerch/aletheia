@@ -8,6 +8,8 @@
 # test images in Tests/images), the Octave code and F5 of
 # Aletheia (download-external), Java, and the v0.3 tag of the repository
 # (git fetch --tags). The ALASKA v2 images are downloaded to ALASKA_DIR.
+# The signatures of steganography tools (tools.py) also need OPENSTEGO_JAR
+# (openstego.jar of OpenStego 0.8.6) and steghide.
 #
 #   BOSSBASE_DIR=/path/BOSSbase_1.01 BOWS2_TGZ=/path/bows2-1g.tar.gz \
 #   DIV2K_ZIP=/path/DIV2K_valid_HR.zip DIV2K_TRAIN_ZIP=/path/DIV2K_train_HR.zip \
@@ -37,3 +39,9 @@ python3 synthetic.py
 python3 synthetic.py photo-attacks
 python3 synthetic.py validate
 python3 synthetic.py table | tee -a "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval}/results.txt"
+if [ -n "$OPENSTEGO_JAR" ]; then
+  python3 tools.py
+  python3 tools.py steghide-search
+  python3 tools.py false-positives
+  python3 tools.py table | tee -a "${ATTACKS_EVAL_DIR:-/tmp/aletheia-attacks-eval}/results.txt"
+fi
