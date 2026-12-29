@@ -6,3 +6,4 @@ import aletheialib.options.embsim
 import aletheialib.options.ml
 import aletheialib.options.brute_force
 import aletheialib.options.tools
+import aletheialib.options.scan

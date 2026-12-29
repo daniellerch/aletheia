@@ -34,6 +34,7 @@ def main():
         print(sys.argv[0], "<command>\n")
         print("COMMANDS:")
         print(options.auto.doc)
+        print(options.scan.doc)
         print(options.structural.doc)
         print(options.calibration.doc)
         print(options.feaext.doc)
@@ -48,6 +49,9 @@ def main():
     # Automatic steganalysis
     if sys.argv[1] == "auto":
         options.auto.auto()
+
+    elif sys.argv[1] == "scan":
+        options.scan.scan()
 
     elif sys.argv[1] == "dci":
         options.auto.dci()

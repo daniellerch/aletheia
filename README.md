@@ -119,6 +119,32 @@ Metadata: nothing suspicious
 ```
 
 
+#### Quick scan of a directory
+The checks that do not need a model, on every image of a directory and its
+subdirectories, with one line per image: data after the end of the image,
+metadata and encoder signatures, messages in the LSBs, OpenStego, SilentEye,
+transparency, LSB matching in synthetic images and LSB replacement (WS
+confirmed by AUMP, always shown as possible: it is a statistical estimate).
+With a CSV file as the last argument, the results are also saved there.
+
+```bash
+$ ./aletheia.py scan sample_images/tools
+camouflage.jpg: Hidden data detected: Hidden data found after the end of the image: 108 bytes at offset 85296, data of Camouflage
+invisible-secrets.jpg: Hidden data detected: Invisible Secrets signature: JPEG comment with the length of its own data
+openstego.png: Hidden data detected: OpenStego (RandomLSB) header, message 'message.txt', 86 bytes, compressed
+pixelknot.jpg: Possible hidden data: Encoded with the Java encoder of F5 without a comment, as PixelKnot (F5 for Android) writes it
+silenteye.bmp: Hidden data detected: SilentEye data, UTF-8 text, 86 bytes (header signature, equi, 3 bits of RGB)
+steghide.jpg: Nothing found
+
+Hidden data detected: 4, Possible hidden data: 1, Nothing found: 1, Not checked: 0
+Only the quick checks were run: an image without findings may still
+contain data hidden by adaptive methods (use auto on it).
+```
+
+The image of Steghide is not found by the quick checks: `steghide-check`
+tries all its seeds, and `auto` runs the models.
+
+
 ## Documentation
 
 - [Installation](/INSTALL.md)
